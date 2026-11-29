@@ -24,9 +24,10 @@ python run.py                 # сайт http://127.0.0.1:8001 + Telegram-бот
 |---|---|---|---|
 | **4 языка интерфейса: RU / KZ / EN / 中文** | переключатель в шапке каждой страницы (`/lang/zh`, запоминается в cookie `lang`) | `GET /api/i18n?lang=zh`; ошибки API переводятся при `?lang=`, cookie или `Accept-Language` | `tests/test_i18n.py` |
 | **Восстановление пароля по лицу** | `/login` → «Забыли пароль?» → `/forgot-password` | `/api/auth/password-reset/start`, `/verify`, `/liveness`, `/complete` | `tests/test_password_reset.py` |
-| **Поддержка (тикеты)** | кабинет клиента → «Написать в поддержку»; без входа — `/support`; сотрудник — `/admin` → «Поддержка» | `/api/support/*` | `tests/test_support.py` |
+| **Поддержка (тикеты)** | круглая кнопка-сообщение справа внизу → `/support/my` (новое обращение + «Мои обращения» с диалогом, закрыть / открыть снова); без входа — `/support`; сотрудник — `/admin/support` | `/api/support/*` | `tests/test_support.py`, `tests/test_profile_and_pages.py` |
+| **Профиль (только чтение)** | шапка → «Профиль» (`/profile`): данные регистрации; телефон и e-mail меняются сами, остальное — «Запросить изменение через поддержку» (тема «Личная информация») | `GET /api/me/profile`, `PATCH /api/me/contacts` | `tests/test_profile_and_pages.py` |
 | **WeChat Pay (демо)** | окно оплаты платежа → вкладка WeChat Pay (зелёный логотип, одноразовый QR на 10 минут) | `POST /api/repayments/{id}/wechat-qr` | `tests/test_wechat_pay.py` |
-| **Админка: поиск, аналитика, роли** | `/admin`: вкладки «Заявки и займы», «Клиенты и поиск», «Поддержка» + карточки аналитики | `GET /api/clients?q=`, `GET /api/search?q=`, `GET /api/analytics/portfolio`, `POST /api/clients/{id}/reset-biometrics` | `tests/test_admin_search.py` |
+| **Админка: поиск, аналитика, роли** | 4 страницы с боковым меню: `/admin` (статистика), `/admin/search` (поиск + карточка клиента), `/admin/applications` (одобрение заявок), `/admin/support` (обращения) | `GET /api/clients?q=`, `GET /api/search?q=`, `GET /api/analytics/portfolio`, `POST /api/clients/{id}/reset-biometrics` | `tests/test_admin_search.py` |
 | **Демо-данные** | — | `python seed/seed_demo.py` | `tests/test_seed.py` |
 
 Подробности — в разделе [«End-term: подробно»](#end-term-подробно) ниже.
@@ -48,11 +49,13 @@ mfo-prototype/
 │   │   ├── applications.py # /api/applications: подача, проверки, решение сотрудника
 │   │   ├── loans.py        # /api/loans, график платежей, оплата платежа
 │   │   ├── password_reset.py # /api/auth/password-reset/*: забыли пароль -> лицо -> новый пароль
-│   │   ├── support.py      # /api/support/*: обращения клиентов и гостей, ответы сотрудников
+│   │   ├── support.py      # /api/support/*: обращения клиентов и гостей, ответы сотрудников, закрыть/открыть
+│   │   ├── profile.py      # /api/me/profile, PATCH /api/me/contacts (только телефон и e-mail)
 │   │   ├── admin.py        # /api/search, /api/analytics/portfolio, сброс биометрии (только admin)
 │   │   └── i18n.py         # /api/i18n: все тексты интерфейса одного языка (RU / KK / EN / ZH)
 │   ├── web/                # HTML-страницы (правила для команды: docs/FRONTEND.md, витрина: /styleguide)
-│   │   ├── pages.py        # /, /register, /login, /logout, /dashboard, /admin, /forgot-password, /support,
+│   │   ├── pages.py        # /, /register, /login, /logout, /dashboard, /profile, /forgot-password, /support,
+│   │   │                   #   /support/my, /admin, /admin/search, /admin/applications, /admin/support,
 │   │   │                   #   /lang/{ru|kk|en|zh}, /styleguide
 │   │   ├── templates.py    # общий Jinja2 для всех страниц: t(), |money
 │   │   ├── i18n.py         # языки: русский (по умолчанию), казахский, английский, китайский
@@ -70,6 +73,7 @@ mfo-prototype/
 │   │   ├── analytics.py    # отчёт по портфелю (только чтение):  python -m app.services.analytics
 │   │   ├── password_reset.py # правила восстановления пароля: попытки, лимиты, одноразовый токен
 │   │   ├── support.py      # правила обращений: темы, статусы new/in_progress/closed, кто может отвечать
+│   │   ├── profile.py      # профиль клиента: ИИН маскируется, правила смены телефона и e-mail
 │   │   ├── notify.py       # (необязательно) уведомление сотрудникам в Telegram о новом обращении
 │   │   └── errors.py       # ошибки бизнес-правил (404/400), их переводит в ответ app/main.py
 │   ├── db/
@@ -88,6 +92,7 @@ mfo-prototype/
 │   │   ├── liveness.py     # математика поворота головы (защита от фото на телефоне)
 │   │   ├── service.py      # биометрия при регистрации, шаг 1 (сравнение) и шаг 2 (повороты головы)
 │   │   ├── storage.py      # таблицы face_enrollments, face_references, face_challenges, face_tokens
+│   │   ├── reasons.py      # причина отказа -> код reason_code для перевода на 4 языка
 │   │   ├── gate.py         # без face_token заявку не принять (403), без биометрии не зарегистрироваться
 │   │   └── router.py       # /api/face/enroll/*, /api/face/verify, /api/face/liveness, страница /face
 │   ├── repayment_rules/    # ЧТО и КОГДА платить: просрочка, штраф, досрочное погашение (docs/REPAYMENT_RULES.md)
@@ -259,6 +264,9 @@ python run.py --web-only   # только сайт
 | GET | `/api/support/tickets/{ticket_id}` | support_tickets, support_replies | обращение с перепиской (владелец или сотрудник) |
 | POST | `/api/support/tickets/{ticket_id}/replies` | support_replies | ответ (ответ сотрудника переводит `new` -> `in_progress`) |
 | POST | `/api/support/tickets/{ticket_id}/status` | support_tickets | сотрудник: смена статуса |
+| POST | `/api/support/tickets/{ticket_id}/close`, `/reopen` | support_tickets | клиент: закрыть / открыть снова своё обращение |
+| GET | `/api/me/profile` | clients, employment, documents | клиент: свой профиль (ИИН замаскирован) |
+| PATCH | `/api/me/contacts` | clients | клиент: сменить телефон и/или e-mail (другие поля → 422) |
 | POST | `/api/support/public` | support_tickets | БЕЗ входа (не могу войти): `{name, contact, topic, message}`, лимит 5/мин |
 | GET | `/api/search?q=` | clients, loan_applications, loans | сотрудник: один поиск по клиентам, заявкам и займам |
 | GET | `/api/analytics/portfolio` | все | сотрудник: показатели портфеля + клиенты + обращения по статусам |
@@ -419,7 +427,7 @@ MFO_RATE_LIMIT_AUTH=5/minute;50/hour
 
 - `uvicorn` не найден: не активирован venv или не установлены зависимости. Можно запустить так: `python -m uvicorn app.main:app --reload`.
 - `Address already in use`: порт занят, запустите `uvicorn app.main:app --reload --port 8001`.
-- Страница без стилей: Bootstrap грузится из интернета (CDN), нужен доступ к сети.
+- Страница без стилей: не собран `app/web/static/app.css` — `python -m app.web.build_css` (CSS лежит в репозитории, интернет для страниц не нужен).
 - Ошибка `no such column` после обновления кода: удалите старый `mfo.db` (см. раздел 8), потому что схема изменилась.
 
 ## Ограничения прототипа (честно)
@@ -429,7 +437,7 @@ MFO_RATE_LIMIT_AUTH=5/minute;50/hour
 - Восстановление пароля: ответ на шаге 1 одинаковый для любых данных, а «нет аккаунта» и «нет биометрии» дают
   один и тот же ответ. Но тот, кто знает чужой email и покажет чужое лицо, поймёт по ответу «не совпало», что
   биометрия у аккаунта есть (без лица владельца войти всё равно нельзя). Попытки лица ограничены (3 на сеанс, 5 сеансов в час на аккаунт).
-- Причины отказа проверки лица (из `app/face_auth/`) пока только на русском; интерфейс и ошибки API — на 4 языках.
+- Причины отказа проверки лица приходят с кодом `reason_code` (`app/face_auth/reasons.py`) и показываются на 4 языках; поле `reason` осталось русским для совместимости.
 - Пароли хешируются SHA-256 без соли. В реальной системе нужен bcrypt или argon2.
 - Автопроверки `IIN_FORMAT` и `AGE_18` пока не влияют на решение.
 - Счётчики rate limit хранятся в памяти: сбрасываются при перезапуске, а при нескольких воркерах uvicorn у каждого
@@ -502,9 +510,18 @@ curl http://127.0.0.1:8001/api/auth/me -H "Authorization: Bearer <access_token>"
 5. Если биометрии нет (или аккаунта нет) — сообщение «обратитесь в поддержку» и ссылка на `/support`.
 
 ### Поддержка
-- Клиент: кабинет → «Написать в поддержку» (тема: займ / оплата / вход и биометрия / другое), список своих обращений и переписка.
+- Клиент: круглая кнопка-сообщение справа внизу на любой странице → `/support/my`. Темы: займ / оплата / вход и биометрия /
+  **личная информация** / **другое**. «Мои обращения» со статусами: нажатие раскрывает диалог (ответ, «Закрыть обращение»,
+  «Открыть снова» → статус снова `new`): `POST /api/support/tickets/{id}/close` и `/reopen` (только автор).
 - Не может войти: `/support` — форма без входа (имя + email/телефон), лимит 5 обращений в минуту с IP.
-- Сотрудник: `/admin` → вкладка «Поддержка»: фильтр по статусу, ответ, смена статуса `new → in_progress → closed`.
+- Сотрудник: `/admin/support`: фильтры по статусу и теме (`?status=&topic=`), диалог, ответ, смена статуса `new → in_progress → closed`;
+  обращения «Личная информация» выделены золотом (сначала сверить документы).
+
+### Профиль клиента
+- `/profile` (шапка → «Профиль»): ФИО, ИИН (замаскирован), дата рождения, адрес, семейное положение, работа, документы, биометрия — **только просмотр**.
+- Телефон и e-mail клиент меняет сам: `PATCH /api/me/contacts {"phone", "email"}` — проверка формата, e-mail должен быть свободен (409),
+  в `audit.log` — только имена полей (`fields=email,phone`), не сами значения. Любое другое поле в запросе → 422.
+- Остальное — кнопка «Запросить изменение через поддержку»: `/support/my?topic=personal_info&field=address` (форма заполнена).
 - Необязательно: уведомление сотрудникам в Telegram (тот же бот, `MFO_TELEGRAM_STAFF_IDS`), только номер и тема; выключить: `MFO_SUPPORT_TELEGRAM_NOTIFY=0`.
 
 ### WeChat Pay (демо)
@@ -513,8 +530,9 @@ curl http://127.0.0.1:8001/api/auth/me -H "Authorization: Bearer <access_token>"
 - QR Kaspi нельзя использовать как WeChat и наоборот; для досрочного погашения QR не принимается (карта или PayPal).
 
 ### Админка
-- Карточки аналитики сверху (`GET /api/analytics/portfolio`): клиенты, заявки, доля одобрений, выдано, собрано, остаток, просрочка, открытые обращения.
-- Вкладка «Клиенты и поиск»: один запрос ищет клиентов, заявки и займы — по части ФИО (любой регистр, кириллица и казахские
+- Боковое меню, 4 страницы. `/admin` — статистика (`GET /api/analytics/portfolio`): клиенты, заявки, доля одобрений, выдано, средний займ, собрано,
+  остаток, просрочка, открытые обращения + полоски по статусам. `/admin/applications` — очередь на одобрение, автопроверки, все заявки, кредиты.
+- `/admin/search` (клик по клиенту — карточка справа): один запрос ищет клиентов, заявки и займы — по части ФИО (любой регистр, кириллица и казахские
   буквы, ё = е), ID (`12` или `#12`), полному ИИН (12 цифр; часть ИИН не ищется), телефону в любом формате, email. ИИН в ответе маскируется.
 - Роли: `admin` — всё; `credit_officer` (в демо: `officer` / `officer123`) — без удаления клиентов и сброса биометрии (403, кнопки неактивны).
 - Telegram-бот `/find` использует тот же поиск по ФИО (`app/db/search.py`).
