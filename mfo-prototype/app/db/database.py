@@ -255,6 +255,26 @@ def init_db():
     columns = [row["name"] for row in conn.execute("PRAGMA table_info(clients)")]
     if "password_changed_at" not in columns:
         conn.execute("ALTER TABLE clients ADD COLUMN password_changed_at INTEGER")
+    # The language the client last used on the site (for automatic support replies); NULL = unknown.
+    if "lang" not in columns:
+        conn.execute("ALTER TABLE clients ADD COLUMN lang TEXT")
+    # CLIENT_CHANGES: history of profile edits made by employees (PATCH /api/clients/{id}).
+    # The values are stored MASKED for IIN / phone / e-mail (see app/services/client_edit.py).
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS client_changes (
+            change_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+            client_id   INTEGER NOT NULL,
+            field       TEXT NOT NULL,
+            old_value   TEXT,
+            new_value   TEXT,
+            employee_id INTEGER,
+            reason      TEXT NOT NULL,
+            ticket_id   INTEGER,
+            changed_at  TEXT NOT NULL,
+            FOREIGN KEY (client_id)   REFERENCES clients (client_id)     ON DELETE CASCADE,
+            FOREIGN KEY (employee_id) REFERENCES employees (employee_id) ON DELETE SET NULL
+        )""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_client_changes_client ON client_changes (client_id, changed_at)")
 
     # Create the default employee only if this login does not exist yet.
     # The "?" is a placeholder: sqlite3 safely inserts the value for us.
@@ -370,6 +390,79 @@ def update_client_contacts(client_id, phone=None, email=None):
         return cursor.rowcount
     finally:
         conn.close()
+
+
+# Columns an EMPLOYEE may change in the client card (PATCH /api/clients/{id}); never password_hash etc.
+EDITABLE_CLIENT_COLUMNS = ("full_name", "birth_date", "address", "marital_status", "phone", "email", "iin")
+
+
+def iin_owner(iin):
+    """client_id that has this IIN, or None."""
+    conn = get_connection()
+    row = conn.execute("SELECT client_id FROM clients WHERE iin = ?", (iin,)).fetchone()
+    conn.close()
+    return row["client_id"] if row else None
+
+
+def client_phones():
+    """[(client_id, phone)] - to compare phone numbers by digits (any format)."""
+    conn = get_connection()
+    rows = conn.execute("SELECT client_id, phone FROM clients").fetchall()
+    conn.close()
+    return [(row["client_id"], row["phone"]) for row in rows]
+
+
+def update_client_fields(client_id, changes, history, employee_id, reason, ticket_id, now):
+    """Employee edit: UPDATE clients + one client_changes row per field, in ONE transaction.
+    changes: {column: new value}; history: [(field, old masked, new masked)]."""
+    bad = [column for column in changes if column not in EDITABLE_CLIENT_COLUMNS]
+    if bad or not changes:
+        raise ValueError("not editable: " + ",".join(bad))
+    sets = ", ".join(column + " = ?" for column in changes)   # names come from the whitelist above
+    conn = get_connection()
+    try:
+        conn.execute(f"UPDATE clients SET {sets} WHERE client_id = ?", (*changes.values(), client_id))
+        conn.executemany(
+            """INSERT INTO client_changes (client_id, field, old_value, new_value, employee_id, reason, ticket_id, changed_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            [(client_id, field, old, new, employee_id, reason, ticket_id, now) for field, old, new in history])
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def list_client_changes(client_id, limit=100):
+    conn = get_connection()
+    rows = conn.execute(
+        """SELECT h.change_id, h.field, h.old_value, h.new_value, h.employee_id, e.full_name AS employee_name,
+                  h.reason, h.ticket_id, h.changed_at
+           FROM client_changes h LEFT JOIN employees e ON e.employee_id = h.employee_id
+           WHERE h.client_id = ? ORDER BY h.changed_at DESC, h.change_id DESC LIMIT ?""",
+        (client_id, int(limit))).fetchall()
+    conn.close()
+    return rows_to_dicts(rows)
+
+
+def last_client_change(client_id):
+    """When an employee last changed this client's data ('YYYY-MM-DD HH:MM:SS'), or None."""
+    conn = get_connection()
+    row = conn.execute("SELECT MAX(changed_at) AS at FROM client_changes WHERE client_id = ?", (client_id,)).fetchone()
+    conn.close()
+    return row["at"] if row else None
+
+
+def set_client_lang(client_id, lang):
+    conn = get_connection()
+    conn.execute("UPDATE clients SET lang = ? WHERE client_id = ?", (lang, client_id))
+    conn.commit()
+    conn.close()
+
+
+def get_client_lang(client_id):
+    conn = get_connection()
+    row = conn.execute("SELECT lang FROM clients WHERE client_id = ?", (client_id,)).fetchone()
+    conn.close()
+    return row["lang"] if row else None
 
 
 def get_client_login(email):

@@ -5,7 +5,7 @@
 # ------------------------------------------------------------
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ClientIn(BaseModel):
@@ -49,3 +49,17 @@ class DecisionIn(BaseModel):
     # Optional: the employee is taken from the JWT. If it is sent, it must match the token.
     employee_id: Optional[int] = Field(None, examples=[1])
     decision: str = Field(pattern="^(approve|reject)$", examples=["approve"])
+
+
+class ClientEditIn(BaseModel):
+    # PATCH /api/clients/{id} (employees). Send only the fields that change. Other fields -> 422.
+    model_config = ConfigDict(extra="forbid")
+    full_name: Optional[str] = Field(None, max_length=200, examples=["Сапарова Айгерим"])
+    birth_date: Optional[str] = Field(None, max_length=20, examples=["1995-03-12"])
+    address: Optional[str] = Field(None, max_length=300, examples=["Алматы, ул. Сатпаева 22"])
+    marital_status: Optional[str] = Field(None, max_length=20, examples=["Married"])
+    phone: Optional[str] = Field(None, max_length=40, examples=["+7 701 555 12 34"])
+    email: Optional[str] = Field(None, max_length=120, examples=["new.mail@mail.kz"])
+    iin: Optional[str] = Field(None, max_length=20, description="Admin only", examples=["950312400123"])
+    reason: str = Field(min_length=3, max_length=300, examples=["Документ получен по email"])
+    ticket_id: Optional[int] = Field(None, description="Support ticket (personal_info) this change answers")

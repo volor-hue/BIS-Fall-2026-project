@@ -115,10 +115,13 @@ app/web/
 | `/profile` | клиент | `profile.html` | данные регистрации **только для чтения**; телефон и e-mail меняются сами; остальное — «Запросить изменение через поддержку» (обращение с темой `personal_info`) | `GET /api/me/profile`, `PATCH /api/me/contacts` |
 | `/support/my` | клиент | `support_my.html` | «Новое обращение» + «Мои обращения»: аккордеон с диалогом, ответ, «Закрыть» / «Открыть снова». `?topic=personal_info&field=address` заполняет форму | `/api/support/tickets*`, `/close`, `/reopen` |
 | `/admin` | сотрудник | `admin.html` | статистика: карточки портфеля + полоски (заявки, платежи, обращения) | `GET /api/analytics/portfolio` |
-| `/admin/search` | сотрудник | `admin_search.html` | поиск по ФИО / ID / ИИН / телефону / e-mail, карточка клиента (выезжающая панель); «Сбросить биометрию» и «Удалить» — только `admin` | `GET /api/search`, `/api/clients/{id}*`, `POST /api/clients/{id}/reset-biometrics` |
+| `/admin/search` | сотрудник | `admin_search.html` | поиск по ФИО / ID / ИИН / телефону / e-mail, карточка клиента (выезжающая панель): «Редактировать данные» (причина обязательна, можно связать с обращением — клиенту уйдёт автоответ), «История изменений»; ИИН, «Сбросить биометрию» и «Удалить» — только `admin`. `?client=5&ticket=12` открывает карточку сразу в режиме правки | `GET /api/search`, `/api/clients/{id}*`, `PATCH /api/clients/{id}`, `GET /api/clients/{id}/changes`, `POST /api/clients/{id}/reset-biometrics` |
 | `/admin/applications` | сотрудник | `admin_applications.html` | «Ждут вашего решения», автопроверки, одобрить / отклонить, все заявки, выданные кредиты | `/api/applications*`, `/api/loans` |
-| `/admin/support` | сотрудник | `admin_support.html` | очередь: фильтры по статусу и теме, диалог, ответ, статус; `personal_info` выделены золотом | `/api/support/tickets*` |
+| `/admin/support` | сотрудник | `admin_support.html` | очередь: фильтры по статусу и теме, диалог, ответ, статус; `personal_info` выделены золотом, в них кнопка «Открыть карточку клиента» (`#open-client-card`) | `/api/support/tickets*` |
 
+**Контакты поддержки** — в подвале `base.html` (`#site-footer`: почта `tulparcredit@gmail.com` ссылкой `mailto:`, телефон
+`+7 (700) 000-00-00` — **вымышленный демо-номер**, помечен) и карточкой `_contacts.html` на `/support` и `/support/my`.
+Значения — в одном месте: `SUPPORT_EMAIL` / `SUPPORT_PHONE` в `app/core/config.py` (их же берёт `/help` Telegram-бота), подписи — ключи `contact.*`.
 **Круглая кнопка поддержки** (`#support-fab`, класс `fab`) — в `base.html`, на каждой странице клиента справа внизу.
 **Причины отказа проверки лица** приходят с сервера с кодом `reason_code` (+ `reason_params`), страница показывает
 `t("facereason.<код>")` через `FaceCam.reasonText(data)` — на всех 4 языках (`app/face_auth/reasons.py`).
@@ -126,7 +129,7 @@ app/web/
 **Общие классы, добавленные в End-term** (`styles/app.css`): `fab` (круглая кнопка), `sidenav` / `sidenav-link`
 (боковое меню, активный пункт — `aria-current="page"`), `dl-grid` (подпись + значение, только чтение),
 `drawer` (выезжающая панель справа), `bubble bubble-me / bubble-them / bubble-meta` (диалог поддержки),
-`progress` / `progress-bar` (прогресс камеры).
+`progress` / `progress-bar` (прогресс камеры), `toast` (короткое сообщение справа внизу: `toast("…")` из `admin_base.html`).
 
 ## Сборка CSS
 

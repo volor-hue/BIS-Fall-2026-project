@@ -9,6 +9,9 @@ from app.web import i18n
 templates = Jinja2Templates(directory=config.TEMPLATES_DIR)
 # The camera template (_face_camera.html) mirrors the preview only if the camera itself does not.
 templates.env.globals["face_camera_mirrored"] = config.face.CAMERA_MIRRORED
+# Support contacts for the footer and the support pages (app/core/config.py; the phone is a demo number).
+templates.env.globals["contacts"] = {"email": config.SUPPORT_EMAIL, "phone": config.SUPPORT_PHONE,
+                                     "phone_tel": config.SUPPORT_PHONE_TEL}
 
 # Languages (app/web/i18n.py): {{ t("key") }}, {{ lang() }}, {{ html_lang() }}, {{ i18n_texts()|tojson }}.
 templates.env.globals["t"] = i18n.t

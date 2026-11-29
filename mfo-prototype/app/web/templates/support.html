@@ -24,6 +24,7 @@
     {{ ui.button(t("common.send"), type="submit", block=True) }}
   </form>
   <div id="pt-result" class="mt-4" aria-live="polite"></div>
+  {% include "_contacts.html" %}
   <p class="mt-4 flex flex-wrap justify-center gap-3 text-sm">
     <a href="/login">{{ t("fp.back_login") }}</a>
     <a href="/forgot-password">{{ t("login.forgot") }}</a>

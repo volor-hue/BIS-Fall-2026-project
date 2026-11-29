@@ -324,6 +324,16 @@ def telegram_code_ttl_seconds():
 
 
 # ============================================================
+# Contacts of the support (site footer, support pages, Telegram /help). ONE place.
+# The phone number is FICTIONAL (a demo number for the student prototype), the e-mail is the team's.
+# ============================================================
+
+SUPPORT_EMAIL = "tulparcredit@gmail.com"
+SUPPORT_PHONE = "+7 (700) 000-00-00"      # fictional demo number
+SUPPORT_PHONE_TEL = "+77000000000"        # the same number for a tel: link
+
+
+# ============================================================
 # Frontend build (app/web/build_css.py): the Tailwind CLI version everybody uses.
 # Change it in ONE place; the build script downloads exactly this version.
 # ============================================================

@@ -29,6 +29,7 @@
       {{ ui.button(t("common.send"), type="submit", block=True) }}
     </form>
     <div id="ticket-result" class="mt-3" aria-live="polite"></div>
+    {% include "_contacts.html" %}
   {% endcall %}
 
   <section class="min-w-0 lg:col-span-2">

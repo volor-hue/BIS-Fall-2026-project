@@ -84,7 +84,7 @@ async function openTicket(ticketId) {
       <h3 class="card-title mb-0">#${tk.ticket_id} · ${esc(t("topic." + tk.topic))}${tk.subject ? " · " + esc(tk.subject) : ""}</h3>${statusChip(tk.status)}</div>
     <p class="mb-3 text-sm">${fromWhom(tk)}</p>
     ${tk.topic === "personal_info" ? `<div class="alert mb-3 border-gold/40 bg-gold-soft text-ink">${esc(t("admin.personal_info_hint"))}
-      ${tk.client_id ? ` <a href="/admin/search?q=${tk.client_id}">${esc(t("admin.open_card"))}</a>` : ""}</div>` : ""}
+      ${tk.client_id ? `<div class="mt-2"><a id="open-client-card" class="btn btn-secondary btn-sm no-underline" href="/admin/search?client=${tk.client_id}&ticket=${tk.ticket_id}">${esc(t("clientedit.open_card"))} →</a></div>` : ""}</div>` : ""}
     <div class="flex max-h-[28rem] flex-col gap-2 overflow-y-auto">${lines.map(r => {
       const who = r.author_role === "employee" ? t("support.staff") + (r.employee_name ? " · " + r.employee_name : "") : t("col.client");
       return `<div class="bubble ${r.author_role === "employee" ? "bubble-me" : "bubble-them"}"><span class="bubble-meta">${esc(who)} · ${esc(when(r.created_at))}</span>${esc(r.message)}</div>`;

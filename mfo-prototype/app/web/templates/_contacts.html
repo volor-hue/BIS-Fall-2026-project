@@ -1,0 +1,9 @@
+{#- Support contacts card ({% include "_contacts.html" %}): the support pages. Values: app/core/config.py
+    (SUPPORT_EMAIL, SUPPORT_PHONE - the phone is a fictional demo number). -#}
+<div id="support-contacts" class="mt-4 rounded-card border border-line bg-surface p-4 text-sm">
+  <h2 class="mb-1 font-bold">{{ t("contact.title") }}</h2>
+  <p class="hint mb-2">{{ t("contact.hint") }}</p>
+  <p>{{ t("contact.email") }}: <a href="mailto:{{ contacts.email }}">{{ contacts.email }}</a></p>
+  <p>{{ t("contact.phone") }}: <a href="tel:{{ contacts.phone_tel }}">{{ contacts.phone }}</a>
+    <span class="chip chip-neutral">{{ t("contact.demo_phone") }}</span></p>
+</div>

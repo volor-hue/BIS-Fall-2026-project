@@ -4,6 +4,8 @@
 # Bot avatar for BotFather (/setuserpic): app/web/static/brand/tulpar-avatar-512.png
 from html import escape
 
+from app.core.config import SUPPORT_EMAIL, SUPPORT_PHONE
+
 BRAND = "Tulpar"
 TAGLINE = "деньги за минуту"
 
@@ -47,6 +49,10 @@ HELP_TEXT = (
     "/whoami — только ваш числовой Telegram id\n"
     "/find ИМЯ — для сотрудника из списка: заявки клиента (только чтение)\n"
     "/help — эта справка\n\n"
+    "<b>Поддержка</b>\n"
+    f"Почта: {SUPPORT_EMAIL}\n"
+    f"Телефон: {SUPPORT_PHONE} (демо-номер, вымышленный)\n"
+    "На сайте: «Поддержка» в личном кабинете (/support/my)\n\n"
     "Бот не принимает оплату и не показывает ИИН, паспорт, телефон, почту и адрес.\n"
     "Код выдаёт сотрудник локальной командой на компьютере с базой, не в этом чате.\n"
     "Если код истёк или уже использован, попросите новый в офисе."

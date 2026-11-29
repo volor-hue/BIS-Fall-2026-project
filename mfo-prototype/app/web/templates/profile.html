@@ -26,6 +26,9 @@
         <svg viewBox="0 0 24 24" class="size-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
         {{ t("profile.readonly_note") }}
       </p>
+      {% if p.updated_by_staff_at %}
+      <p id="profile-updated" class="mb-4 inline-flex items-center gap-1 rounded-full bg-accent-soft px-3 py-1 text-xs text-accent">✔ {{ t("profile.updated_note", at=p.updated_by_staff_at) }}</p>
+      {% endif %}
       <dl class="dl-grid">
         {{ row("full_name", t("register.full_name"), p.full_name) }}
         {{ row("iin", t("col.iin"), p.iin_masked) }}

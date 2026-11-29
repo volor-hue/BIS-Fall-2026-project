@@ -36,6 +36,7 @@
     {% block admin_content %}{% endblock %}
   </div>
 </div>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 {% endblock %}
 
 {% block scripts %}
@@ -50,6 +51,15 @@ async function getJson(url, options = {}) {
 }
 const postJson = (url, body) => getJson(url, { method: "POST", headers: { "Content-Type": "application/json" },
                                                body: JSON.stringify(body || {}) });
+// A short message bottom-right (e.g. "Card saved"), hides itself after 4 s.
+let toastTimer = null;
+function toast(message) {
+  const box = document.getElementById("toast");
+  box.textContent = message;
+  show(box);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => show(box, false), 4000);
+}
 const when = (ts) => String(ts || "").replace("T", " ").slice(0, 16);
 const emptyRow = (cols, key) => `<tr><td colspan="${cols}" class="empty">${esc(t(key))}</td></tr>`;
 

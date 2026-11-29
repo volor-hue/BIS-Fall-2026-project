@@ -161,6 +161,10 @@
                  bg-gold text-ink no-underline shadow-pop ring-4 ring-brand/30 transition hover:bg-gold-strong
                  hover:no-underline focus-visible:outline-none focus-visible:ring-accent sm:right-8 sm:bottom-8; }
 
+  /* Short confirmation bottom-right ("Card saved"), above the drawer (admin_base.html: toast()) */
+  .toast { @apply fixed right-5 bottom-5 z-[60] max-w-sm rounded-card bg-ink px-4 py-3 text-sm font-medium text-white
+                  shadow-pop sm:right-8 sm:bottom-8; }
+
   /* Side navigation of the employee pages (admin_base.html) */
   .sidenav { @apply flex gap-1 overflow-x-auto lg:flex-col; }
   .sidenav-link { @apply inline-flex items-center justify-between gap-2 whitespace-nowrap rounded-control px-3 py-2

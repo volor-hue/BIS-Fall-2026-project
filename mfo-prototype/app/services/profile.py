@@ -41,6 +41,8 @@ def get_profile(client_id):
                            for d in database.get_documents(client_id)]
     client["has_biometrics"] = bool(face_storage.get_references(client_id))
     client["editable"] = ["phone", "email"]
+    # When an employee last changed the data (client card, after a "personal_info" ticket), or None.
+    client["updated_by_staff_at"] = database.last_client_change(client_id)
     return client
 
 

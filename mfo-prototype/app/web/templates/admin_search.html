@@ -1,7 +1,10 @@
 {% extends "admin_base.html" %}
 {# /admin/search - clients, applications and loans by name, client ID, IIN, phone, e-mail, № (GET /api/search,
    the IIN is masked). A click on a client opens the client card (drawer): GET /api/clients/{id} + jobs,
-   documents, applications, loans. Reset biometrics / delete: ADMIN only (the server checks: require_admin). #}
+   documents, applications, loans. Reset biometrics / delete: ADMIN only (the server checks: require_admin).
+   "Edit data": PATCH /api/clients/{id} (reason required, optional linked support ticket -> automatic reply),
+   the IIN field only for an admin; "Change history": GET /api/clients/{id}/changes.
+   Deep link from /admin/support: /admin/search?client=5&ticket=12 opens the card in edit mode. #}
 {% block admin_title %}{{ t("admin.nav_search") }}{% endblock %}
 {% block admin_content %}
 {{ ui.page_header(t("admin.search_title"), t("admin.search_hint")) }}
@@ -75,24 +78,105 @@ let searchTimer = null;
 document.getElementById("search-q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 350); });
 
 // ---- client card ----
+let card = null;   // {c, tickets, ticketId}: the open card (for the edit form)
+const MARITAL = ["Single", "Married", "Divorced", "Widowed"];
+const EDIT_FIELDS = ["full_name", "birth_date", "marital_status", "phone", "email", "address", "iin"];
+function editForm(c, tickets, ticketId) {
+  const input = (f, type = "text", extra = "") => `<div><label class="label" for="edit-${f}">${esc(t("field." + f))}</label>
+      <input id="edit-${f}" name="${f}" class="input" type="${type}" value="${esc(c[f] || "")}" ${extra}></div>`;
+  const marital = `<div><label class="label" for="edit-marital_status">${esc(t("field.marital_status"))}</label>
+      <select id="edit-marital_status" name="marital_status" class="input">${MARITAL.map(m =>
+        `<option value="${m}"${c.marital_status === m ? " selected" : ""}>${esc(t("marital." + m))}</option>`).join("")}</select></div>`;
+  const iinLock = IS_ADMIN ? 'inputmode="numeric" maxlength="12" pattern="[0-9]{12}"' : `disabled title="${esc(t("clientedit.iin_admin_only"))}"`;
+  const preselect = ticketId || (tickets.filter(tk => tk.topic === "personal_info").sort((a, b) => b.ticket_id - a.ticket_id)[0] || {}).ticket_id;
+  const options = tickets.map(tk => `<option value="${tk.ticket_id}"${tk.ticket_id === preselect ? " selected" : ""}>#${tk.ticket_id} · ${esc(t("topic." + tk.topic))} · ${esc(tk.subject)}</option>`).join("");
+  return `<form id="client-edit-form" class="hidden space-y-3 rounded-card border border-gold/50 bg-gold-soft/40 p-4" novalidate>
+    <div><h3 class="text-sm font-bold">${esc(t("clientedit.title"))}</h3><p class="hint">${esc(t("clientedit.note"))}</p></div>
+    <div class="grid gap-3 sm:grid-cols-2">
+      <div class="sm:col-span-2">${input("full_name", "text", 'maxlength="120" required')}</div>
+      ${input("birth_date", "date")}${marital}${input("phone", "tel", 'maxlength="40"')}${input("email", "email", 'maxlength="120"')}
+      <div class="sm:col-span-2">${input("address", "text", 'maxlength="200"')}</div>
+      <div class="sm:col-span-2">${input("iin", "text", iinLock)}
+        ${IS_ADMIN ? "" : `<p class="hint">${esc(t("clientedit.iin_admin_only"))}</p>`}</div>
+    </div>
+    <div><label class="label" for="edit-reason">${esc(t("clientedit.reason"))} *</label>
+      <input id="edit-reason" class="input" maxlength="300" required placeholder="${esc(t("clientedit.reason_ph"))}"></div>
+    <div><label class="label" for="edit-ticket">${esc(t("clientedit.ticket"))}</label>
+      <select id="edit-ticket" class="input"><option value="">${esc(t("clientedit.no_ticket"))}</option>${options}</select>
+      <p class="hint">${esc(t("clientedit.ticket_hint"))}</p></div>
+    <div id="edit-error" class="alert alert-bad hidden" role="alert"></div>
+    <div class="flex flex-wrap justify-end gap-2">
+      <button type="button" class="btn btn-ghost btn-sm" id="edit-cancel" onclick="toggleEdit(false)">${esc(t("common.cancel"))}</button>
+      <button type="submit" class="btn btn-primary btn-sm" id="edit-save">${esc(t("clientedit.save"))}</button>
+    </div>
+  </form>`;
+}
+function historyList(rows) {
+  if (!rows.length) return `<p class="text-sm text-muted">${esc(t("clientedit.no_history"))}</p>`;
+  return `<ol class="space-y-2">${rows.map(h => `<li class="rounded-card border border-line p-2 text-sm" data-field="${esc(h.field)}">
+      <div class="flex flex-wrap items-center justify-between gap-1"><b>${esc(t("field." + h.field))}</b>
+        <span class="text-xs text-muted">${esc(t("clientedit.by", {who: h.employee_name || "—", at: when(h.changed_at)}))}</span></div>
+      <div><span class="text-muted line-through">${esc(h.old_value || "—")}</span> → <span class="font-medium">${esc(h.new_value || "—")}</span></div>
+      <div class="text-xs text-muted">${esc(h.reason)}${h.ticket_id ? ` · <a href="/admin/support?open=${h.ticket_id}">${esc(t("clientedit.ticket_n", {id: h.ticket_id}))}</a>` : ""}</div></li>`).join("")}</ol>`;
+}
+function toggleEdit(on) {
+  const form = document.getElementById("client-edit-form");
+  if (!form) return;
+  show(form, on);
+  show(document.getElementById("client-view"), !on);
+  document.getElementById("edit-toggle").setAttribute("aria-pressed", on ? "true" : "false");
+  show(document.getElementById("edit-error"), false);
+  if (on) document.getElementById("edit-reason").focus();
+}
+async function saveEdit(event) {
+  event.preventDefault();
+  const c = card.c, body = {}, error = document.getElementById("edit-error");
+  for (const f of EDIT_FIELDS) {
+    const el = document.getElementById("edit-" + f);
+    if (!el || el.disabled) continue;
+    const value = el.value.trim();
+    if (value !== String(c[f] || "")) body[f] = value;
+  }
+  const fail = (msg) => { error.textContent = msg; show(error); };
+  if (!Object.keys(body).length) return fail(t("clientedit.nothing"));
+  body.reason = document.getElementById("edit-reason").value.trim();
+  if (body.reason.length < 3) { document.getElementById("edit-reason").focus(); return fail(t("api.bad_reason")); }
+  const ticket = document.getElementById("edit-ticket").value;
+  if (ticket) body.ticket_id = Number(ticket);
+  const save = document.getElementById("edit-save");
+  save.disabled = true;
+  try {
+    const r = await getJson(`/api/clients/${c.client_id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    toast(t("clientedit.saved", {fields: r.changed.map(f => t("field." + f)).join(", ")}));
+    if (document.getElementById("search-q").value.trim()) await runSearch();
+    await openClient(c.client_id);
+  } catch (e) { fail(e.message); }
+  finally { save.disabled = false; }
+}
 const dl = (pairs) => `<dl class="dl-grid">${pairs.map(([k, v, cls]) => `<div><dt>${esc(t(k))}</dt><dd class="${cls || ""}">${v}</dd></div>`).join("")}</dl>`;
-async function openClient(clientId) {
+async function openClient(clientId, ticketId = null, editMode = false) {
   const row = (lastResult?.clients || []).find(c => c.client_id === clientId) || {};
-  const [c, jobs, docs, apps, loans] = await Promise.all([
+  const [c, jobs, docs, apps, loans, changes, allTickets] = await Promise.all([
     getJson(`/api/clients/${clientId}`), getJson(`/api/clients/${clientId}/employment`).catch(() => []),
     getJson(`/api/clients/${clientId}/documents`).catch(() => []), getJson(`/api/applications?client_id=${clientId}`).catch(() => []),
     getJson(`/api/loans?client_id=${clientId}`).catch(() => []),
+    getJson(`/api/clients/${clientId}/changes`).catch(() => []), getJson(`/api/support/tickets`).catch(() => []),
   ]).catch(e => { alert(e.message); return []; });
   if (!c) return;
+  const tickets = allTickets.filter(tk => tk.client_id === clientId && tk.status !== "closed");
+  card = {c, tickets, ticketId};
   document.getElementById("drawer-title").textContent = c.full_name;
   const masked = row.iin_masked || (String(c.iin || "").slice(0, 4) + "******" + String(c.iin || "").slice(-2));
   document.getElementById("drawer-body").innerHTML = `
     <div class="space-y-5">
-      ${dl([["profile.client_id", c.client_id, "mono"], ["col.iin", esc(masked), "mono"], ["register.birth_date", esc(c.birth_date || "—")],
+      <div class="flex justify-end"><button type="button" id="edit-toggle" class="btn btn-secondary btn-sm" aria-pressed="false"
+        onclick="toggleEdit(document.getElementById('client-edit-form').classList.contains('hidden'))">✎ ${esc(t("clientedit.edit"))}</button></div>
+      ${editForm(c, tickets, ticketId)}
+      <div id="client-view">${dl([["profile.client_id", c.client_id, "mono"], ["col.iin", esc(masked), "mono"], ["register.birth_date", esc(c.birth_date || "—")],
             ["register.marital", esc(c.marital_status ? t("marital." + c.marital_status) : "—")], ["col.phone", esc(c.phone || "—")],
             ["col.email", esc(c.email)], ["register.address", esc(c.address || "—")], ["profile.registered", esc(c.created_at)],
             ["col.income", money(c.total_monthly_income), "money"],
-            ["col.biometrics", row.has_biometrics === undefined ? "—" : (row.has_biometrics ? `<span class="chip chip-ok">${esc(t("profile.bio_on"))}</span>` : `<span class="chip chip-warn">${esc(t("profile.bio_off"))}</span>`)]])}
+            ["col.biometrics", row.has_biometrics === undefined ? "—" : (row.has_biometrics ? `<span class="chip chip-ok">${esc(t("profile.bio_on"))}</span>` : `<span class="chip chip-warn">${esc(t("profile.bio_off"))}</span>`)]])}</div>
       <div><h3 class="mb-2 text-sm font-bold">${esc(t("register.employment"))}</h3>
         ${jobs.map(j => `<p class="text-sm">${esc(j.employer_name)}${j.position ? " · " + esc(j.position) : ""} — <span class="money">${money(j.monthly_income)}</span></p>`).join("") || `<p class="text-sm text-muted">—</p>`}
         <p class="hint">${esc(t("register.passport"))}: ${docs.length ? esc(t("profile.docs_n", {n: docs.length})) : esc(t("profile.no_docs"))}</p></div>
@@ -100,14 +184,17 @@ async function openClient(clientId) {
         ${apps.map(a => `<div class="mb-1 flex items-center justify-between gap-2 text-sm"><span>#${a.application_id} · <span class="money">${money(a.requested_amount)}</span> · ${esc(t("dash.months", {n: a.term_months}))}</span>${statusChip(a.status)}</div>`).join("") || `<p class="text-sm text-muted">—</p>`}</div>
       <div><h3 class="mb-2 text-sm font-bold">${esc(t("report.loans"))} (${loans.length})</h3>
         ${loans.map(l => `<p class="text-sm">#${l.loan_id} · <span class="money">${money(l.approved_amount)}</span> · ${l.paid_count} / ${l.payments_count}</p>`).join("") || `<p class="text-sm text-muted">—</p>`}</div>
+      <div id="client-history"><h3 class="mb-2 text-sm font-bold">${esc(t("clientedit.history"))} (${changes.length})</h3>${historyList(changes)}</div>
       <div class="border-t border-line pt-4">
         <h3 class="mb-2 text-sm font-bold">${esc(t("admin.actions"))}</h3>
         <div class="flex flex-wrap gap-2">${clientActions(c)}</div>
         ${IS_ADMIN ? "" : `<p class="hint">${esc(t("admin.officer_limits"))}</p>`}
       </div>
     </div>`;
+  document.getElementById("client-edit-form").addEventListener("submit", saveEdit);
   show(document.getElementById("client-drawer"));
   show(document.getElementById("client-drawer-backdrop"));
+  if (editMode) toggleEdit(true);
 }
 function closeDrawer() {
   show(document.getElementById("client-drawer"), false);
@@ -126,7 +213,11 @@ async function resetBiometrics(clientId) {
   catch (e) { alert(e.message); }
 }
 
-const startQuery = new URLSearchParams(location.search).get("q");
+const params = new URLSearchParams(location.search);
+const startQuery = params.get("q");
 if (startQuery) { document.getElementById("search-q").value = startQuery; runSearch(); }
+// From /admin/support ("Open client card"): ?client=5&ticket=12 -> the card in edit mode, the ticket selected.
+const startClient = Number(params.get("client"));
+if (startClient) openClient(startClient, Number(params.get("ticket")) || null, true);
 </script>
 {% endblock %}

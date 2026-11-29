@@ -20,7 +20,9 @@ from pydantic import BaseModel, Field
 from app.api.deps import ensure_own_client, require_employee, require_user
 from app.core.logs import audit
 from app.core.rate_limit import AUTH_LIMIT, SUBMIT_LIMIT, limiter
+from app.db import database
 from app.services import support
+from app.web import i18n
 
 router = APIRouter(tags=["support"])
 
@@ -61,6 +63,7 @@ def api_create_ticket(body: TicketIn, request: Request, user: dict = Depends(req
     if user["role"] != "client":
         raise HTTPException(403, "Only clients create tickets here; employees answer them in /admin")
     ticket = support.create_client_ticket(user["uid"], body.topic, body.subject, body.message)
+    database.set_client_lang(user["uid"], i18n.language_of(request))   # for automatic replies
     audit("support_ticket_created", request, ticket_id=ticket["ticket_id"], topic=ticket["topic"],
           client_id=user["uid"])
     return ticket
@@ -83,6 +86,8 @@ def api_reply(ticket_id: int, body: ReplyIn, request: Request, user: dict = Depe
     ticket = _ticket_for(user, ticket_id)
     employee_id = user["uid"] if user["role"] == "employee" else None
     result = support.reply(ticket, user["role"], employee_id, body.message)
+    if user["role"] == "client":
+        database.set_client_lang(user["uid"], i18n.language_of(request))
     audit("support_reply", request, ticket_id=ticket_id, author=user["role"])
     return result
 
