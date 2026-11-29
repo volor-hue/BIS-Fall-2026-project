@@ -63,7 +63,8 @@ def test_unknown_account_gets_the_no_biometrics_answer_without_face_compare(clie
     fake_engine.clear()
     r = verify(client, reset_id)
     assert r.status_code == 200
-    assert r.json() == {"match": False, "no_biometrics": True, "reason": r.json()["reason"]}
+    assert r.json() == {"match": False, "no_biometrics": True, "reason": r.json()["reason"],
+                        "reason_code": "no_biometrics", "reason_params": {}}     # + code for the 4 languages
     assert "поддержку" in r.json()["reason"]
     assert fake_engine == []           # nothing to compare with
 

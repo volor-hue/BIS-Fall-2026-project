@@ -1,26 +1,33 @@
-{% extends "base_legacy.html" %}
+{% extends "base.html" %}
+{% import "components/ui.html" as ui with context %}
+{% block title %}{{ t("face.title") }}{% endblock %}
+{# Face check before a loan: getUserMedia -> <video> -> frames on <canvas> -> JPEG ->
+   POST /api/face/verify (step 1), then POST /api/face/liveness (step 2) -> one-time face_token.
+   ?next=apply: the application saved on the dashboard is sent right after the check.
+   An old account without biometrics enrolls here first (#enroll-btn). #}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-8">
-    <h2>Проверка лица</h2>
-    <p class="text-muted" id="hint">Снимок с камеры сравнивается с вашей биометрией из регистрации.
-      Потом нужно повернуть голову вправо и влево: так сервер понимает, что перед камерой живой человек,
-      а не фото на телефоне. Снимки на сервере НЕ сохраняются.</p>
-    <div class="card card-body">
-      <!-- getUserMedia -> <video> -> frames on <canvas> -> JPEG -> POST /api/face/verify, then /api/face/liveness -->
-      {% with first_instruction="Нажмите «Пройти биометрию»" if not enrolled else "Нажмите «Начать проверку»" %}
-        {% include "_face_camera.html" %}
-      {% endwith %}
-      {% if not enrolled %}
-        <div class="alert alert-info mt-3 mb-0">У вашего аккаунта ещё нет биометрии (он создан до её появления).
-          Пройдите её один раз, потом начнётся проверка.</div>
-        <button id="enroll-btn" class="btn btn-outline-primary mt-3">Пройти биометрию</button>
-      {% endif %}
-      <button id="check-btn" class="btn btn-primary mt-3 {% if not enrolled %}d-none{% endif %}">Начать проверку</button>
-      <div id="result" class="mt-3"></div>
-      <a href="/dashboard" class="mt-2">Назад в кабинет</a>
-    </div>
-  </div>
+<div class="mx-auto max-w-2xl">
+  {% call ui.page_header(t("face.title"), None) %}
+    {{ ui.button(t("face.back"), kind="ghost", href="/dashboard") }}
+  {% endcall %}
+  <p class="-mt-3 mb-5 text-sm text-muted" id="hint">{{ t("face.intro") }}</p>
+
+  <section class="card space-y-4">
+    {% with first_instruction=t("face.press_enroll") if not enrolled else t("face.press_start") %}
+      {% include "_face_camera.html" %}
+    {% endwith %}
+    {% if not enrolled %}
+      {{ ui.alert(t("face.no_bio"), "info") }}
+      {{ ui.button(t("register.bio_button"), kind="secondary", id="enroll-btn", block=True) }}
+    {% endif %}
+    <button type="button" id="check-btn" class="btn btn-primary btn-block{% if not enrolled %} hidden{% endif %}">{{ t("face.start") }}</button>
+    <div id="result" aria-live="polite"></div>
+    <ul class="grid gap-2 text-xs text-muted sm:grid-cols-3">
+      <li class="rounded-control bg-bg p-3">① {{ t("face.step_straight") }}</li>
+      <li class="rounded-control bg-bg p-3">② {{ t("face.step_turns") }}</li>
+      <li class="rounded-control bg-bg p-3">③ {{ t("face.step_token") }}</li>
+    </ul>
+  </section>
 </div>
 {% endblock %}
 
@@ -31,14 +38,12 @@
 const button = document.getElementById("check-btn");
 const result = document.getElementById("result");
 const nextApply = new URLSearchParams(location.search).get("next") === "apply";
-const show = (cls, html) => result.innerHTML = `<div class="alert alert-${cls}">${html}</div>`;
-const detail = (data) => typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
-const fmt = (x) => x === null || x === undefined ? "-" : Number(x).toFixed(3);
+// kind: ok | warn | bad | info (the alert classes of app.css)
+const notice = (kind, html) => result.innerHTML = `<div class="alert alert-${kind}">${html}</div>`;
+const detail = (data) => typeof data.detail === "string" ? data.detail : t("pay.check_input");
+const fmt = (x) => x === null || x === undefined ? "—" : Number(x).toFixed(3);
 
-if (nextApply) {
-  document.getElementById("hint").textContent =
-    "Подтвердите личность перед отправкой заявки на кредит. После успешной проверки заявка отправится сама.";
-}
+if (nextApply) document.getElementById("hint").textContent = t("face.intro_apply");
 
 // An old account without biometrics: enroll once (saved to the account), then the normal check.
 const enrollButton = document.getElementById("enroll-btn");
@@ -47,12 +52,12 @@ if (enrollButton) {
     enrollButton.disabled = true;
     try {
       const data = await FaceCam.enroll();
-      if (!data.passed) return show("warning", `<b>Не получилось ✘</b><br>${esc(data.reason)}`);
-      enrollButton.classList.add("d-none");
-      button.classList.remove("d-none");
-      show("success", "Биометрия сохранена ✔ Теперь нажмите «Начать проверку».");
+      if (!data.passed) return notice("warn", `<b>${esc(t("common.failed"))}</b><br>${esc(FaceCam.reasonText(data))}`);
+      show(enrollButton, false);
+      show(button);
+      notice("ok", esc(t("face.bio_saved")));
     } catch (e) {
-      show("danger", esc(e.message));
+      notice("bad", esc(e.message));
     } finally {
       enrollButton.disabled = false;
     }
@@ -62,10 +67,7 @@ if (enrollButton) {
 // After the check: send the saved application together with the one-time face_token.
 async function submitPendingApplication(faceToken) {
   const raw = sessionStorage.getItem("pending_application");
-  if (!raw) {
-    show("warning", "Нет сохранённой заявки. Вернитесь в кабинет и нажмите Submit ещё раз.");
-    return;
-  }
+  if (!raw) return notice("warn", esc(t("face.no_pending")));
   const body = JSON.parse(raw);
   body.face_token = faceToken;
   const response = await fetch("/api/applications", {
@@ -73,19 +75,19 @@ async function submitPendingApplication(faceToken) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  const data = await response.json();
-  if (!response.ok) return show("danger", esc(detail(data)));
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) return notice("bad", esc(detail(data)));
   sessionStorage.removeItem("pending_application");
-  show("success", `<b>Заявка отправлена.</b> Результат: ${esc(data.status)} (${esc(data.approval_type)})`);
+  notice("ok", `<b>${esc(t("face.app_sent", {status: t("status." + data.status), type: t("type." + data.approval_type)}))}</b>`);
   setTimeout(() => { location.href = "/dashboard"; }, 1500);
 }
 
 async function verified(faceToken) {
-  FaceCam.say("Проверка пройдена ✔");
+  FaceCam.say(t("face.passed"));
   await FaceCam.stepDone(1000);
   FaceCam.hint("");
   FaceCam.setProgress(1);
-  show("success", "<b>Личность подтверждена ✔</b>");
+  notice("ok", `<b>${esc(t("face.identity_ok"))}</b>`);
   if (nextApply) return submitPendingApplication(faceToken);
 }
 
@@ -96,40 +98,39 @@ button.addEventListener("click", async () => {
   try {
     await FaceCam.open();
     // STEP 1: look straight -> compare with the enrolled biometrics.
-    FaceCam.say("Смотрите прямо в камеру");
+    FaceCam.say(t("camera.look_straight"));
     FaceCam.hint("straight");
     await FaceCam.sleep(1200);
     const first = new FormData();
     first.append("file", await FaceCam.grab(), "snapshot.jpg");
     FaceCam.hint("wait");
-    show("secondary", "Сравниваю с биометрией... (первый раз дольше: загружаются модели)");
+    notice("info", esc(t("face.comparing")));
     const match = await FaceCam.post("/api/face/verify", first);
     if (!match.match) {
-      FaceCam.say("Не получилось");
-      return show("warning", `<b>Не подтверждено ✘</b><br>${esc(match.reason)}<br>сходство: ${fmt(match.score)}
-        (порог ${match.threshold})<br>Поправьте свет, смотрите в камеру и попробуйте ещё раз. Заявка <b>не</b> отправлена.`);
+      FaceCam.say(t("camera.failed"));
+      return notice("warn", `<b>${esc(t("face.not_confirmed"))}</b><br>${esc(FaceCam.reasonText(match))}<br>
+        ${esc(t("face.similarity", {score: fmt(match.score), threshold: match.threshold}))}<br>${esc(t("face.retry_hint"))}`);
     }
     FaceCam.setProgress(0.2);
     if (!match.liveness_required) return await verified(match.face_token);
     await FaceCam.stepDone();
 
     // STEP 2: head turns in the order the SERVER chose (random).
-    show("info", `Лицо совпало (сходство ${fmt(match.score)}). Теперь поворачивайте голову по подсказке.`);
+    notice("info", esc(t("face.matched_turn", {score: fmt(match.score)})));
     const form = new FormData();
     form.append("challenge_id", match.challenge_id);
     await FaceCam.captureTurns(match.steps, form, 0.2, 0.9);
-    FaceCam.say("Проверяю повороты...");
+    FaceCam.say(t("face.checking_turns"));
     FaceCam.hint("wait");
     const live = await FaceCam.post("/api/face/liveness", form);
     if (!live.passed) {
-      FaceCam.say("Не получилось");
-      return show("warning", `<b>Проверка живого человека не пройдена ✘</b><br>${esc(live.reason)}
-        <br>Нажмите «Начать проверку» и повторите. Заявка <b>не</b> отправлена.`);
+      FaceCam.say(t("camera.failed"));
+      return notice("warn", `<b>${esc(t("face.liveness_failed"))}</b><br>${esc(FaceCam.reasonText(live))}<br>${esc(t("face.liveness_retry"))}`);
     }
     await verified(live.face_token);
   } catch (e) {
-    FaceCam.say("Ошибка");
-    show("danger", esc(e.message) + "<br>Если камера не включается: разрешите доступ и откройте сайт как http://127.0.0.1.");
+    FaceCam.say(t("common.error"));
+    notice("bad", esc(e.message) + "<br>" + esc(t("face.camera_help")));
   } finally {
     FaceCam.hint("");
     button.disabled = false;

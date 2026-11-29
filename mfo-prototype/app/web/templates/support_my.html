@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% import "components/ui.html" as ui with context %}
+{% block title %}{{ t("support.title") }}{% endblock %}
+{# The client's support page (opened by the round chat button of base.html, #support-fab).
+   New ticket: POST /api/support/tickets. My requests: GET /api/support/tickets (+ /{id} for the dialog),
+   reply: POST /{id}/replies, close / reopen: POST /{id}/close | /{id}/reopen (app/api/support.py).
+   /support/my?topic=personal_info&field=address  -> the form is prefilled (from /profile). #}
+{% block content %}
+{{ ui.page_header(t("support.title"), t("support.my_intro")) }}
+
+<div class="grid gap-6 lg:grid-cols-3">
+  {% call ui.card(t("support.new_request"), id="new-ticket", extra="self-start lg:sticky lg:top-4") %}
+    <form id="ticket-form" class="space-y-3">
+      <div>
+        <label class="label" for="ticket-topic">{{ t("support.topic") }}</label>
+        <select id="ticket-topic" class="input">
+          {%- for topic in ["loan", "payment", "login_biometrics", "personal_info", "other"] %}
+          <option value="{{ topic }}">{{ t("topic." ~ topic) }}</option>
+          {%- endfor %}
+        </select>
+        <p class="hint hidden" id="personal-info-hint">{{ t("support.personal_info_hint") }}</p>
+      </div>
+      {{ ui.field("ticket-subject", t("support.subject"), attrs='maxlength="120"') }}
+      <div>
+        <label class="label" for="ticket-message">{{ t("support.message") }}</label>
+        <textarea id="ticket-message" class="input" rows="4" minlength="5" maxlength="2000" required
+                  placeholder="{{ t('support.message_ph') }}"></textarea>
+      </div>
+      {{ ui.button(t("common.send"), type="submit", block=True) }}
+    </form>
+    <div id="ticket-result" class="mt-3" aria-live="polite"></div>
+  {% endcall %}
+
+  <section class="min-w-0 lg:col-span-2">
+    <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="text-lg font-bold">{{ t("support.my_tickets") }}</h2>
+      <div class="flex flex-wrap gap-1" id="my-filter" role="group" aria-label="{{ t('col.status') }}">
+        <button type="button" class="btn btn-secondary btn-sm" data-status="" aria-pressed="true">{{ t("support.filter_all") }}</button>
+        {%- for s in ["new", "in_progress", "closed"] %}
+        <button type="button" class="btn btn-secondary btn-sm" data-status="{{ s }}" aria-pressed="false">{{ t("status." ~ s) }}</button>
+        {%- endfor %}
+      </div>
+    </div>
+    <div id="tickets" class="space-y-3" aria-live="polite"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ticketResult = document.getElementById("ticket-result");
+const when = (ts) => String(ts || "").replace("T", " ").slice(0, 16);
+async function api(url, options = {}) {
+  const response = await fetch(url, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : t("pay.check_input"));
+  return data;
+}
+const jsonPost = (body) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+
+// ---- prefill from /profile ("Request a change"): ?topic=personal_info&field=address ----
+const FIELD_LABEL = { full_name: "register.full_name", iin: "col.iin", birth_date: "register.birth_date",
+                      marital_status: "register.marital", address: "register.address", employment: "register.employment" };
+const topicSelect = document.getElementById("ticket-topic");
+const syncTopicHint = () => show(document.getElementById("personal-info-hint"), topicSelect.value === "personal_info");
+topicSelect.addEventListener("change", syncTopicHint);
+(() => {
+  const params = new URLSearchParams(location.search);
+  const topic = params.get("topic");
+  if (topic && [...topicSelect.options].some(o => o.value === topic)) {
+    topicSelect.value = topic;
+    const field = FIELD_LABEL[params.get("field")];
+    document.getElementById("ticket-subject").value = t("support.change_subject", {field: field ? t(field) : t("topic.personal_info")});
+    document.getElementById("ticket-message").focus();
+  }
+  syncTopicHint();
+})();
+
+// ---- my requests: an accordion, every item opens the dialog with the support ----
+let tickets = [], filter = "";
+const opened = new Set();          // ticket ids that are expanded
+const details = {};                // ticket id -> the ticket with replies (GET /api/support/tickets/{id})
+
+function bubble(mine, who, ts, text) {
+  return `<div class="bubble ${mine ? "bubble-me" : "bubble-them"}"><span class="bubble-meta">${esc(who)} · ${esc(when(ts))}</span>${esc(text)}</div>`;
+}
+function dialogOf(tk) {
+  const lines = [bubble(true, t("support.you"), tk.created_at, tk.message)].concat((tk.replies || []).map(r =>
+    bubble(r.author_role !== "employee", r.author_role === "employee" ? t("support.staff") + (r.employee_name ? " · " + r.employee_name : "") : t("support.you"),
+           r.created_at, r.message)));
+  const closed = tk.status === "closed";
+  const reply = closed ? `<p class="text-sm text-muted">${esc(t("support.closed_note"))}</p>` : `
+    <form class="flex flex-col gap-2 sm:flex-row" onsubmit="replyTicket(event, ${tk.ticket_id})">
+      <label class="sr-only" for="reply-${tk.ticket_id}">${esc(t("support.reply"))}</label>
+      <textarea id="reply-${tk.ticket_id}" class="input" rows="2" minlength="1" maxlength="2000" required
+                placeholder="${esc(t("support.reply_placeholder"))}"></textarea>
+      <button class="btn btn-primary sm:self-end" type="submit">${esc(t("support.reply"))}</button></form>`;
+  const action = closed
+    ? `<button type="button" class="btn btn-secondary btn-sm" data-reopen="${tk.ticket_id}" onclick="setMine(${tk.ticket_id}, 'reopen')">${esc(t("support.reopen"))}</button>`
+    : `<button type="button" class="btn btn-ghost btn-sm" data-close="${tk.ticket_id}" onclick="setMine(${tk.ticket_id}, 'close')">${esc(t("support.close_ticket"))}</button>`;
+  return `<div class="flex flex-col gap-2">${lines.join("")}</div>
+    <div class="mt-3">${reply}</div>
+    <div class="mt-2 flex justify-end">${action}</div>`;
+}
+function itemOf(tk) {
+  const open = opened.has(tk.ticket_id);
+  const body = open ? (details[tk.ticket_id] ? dialogOf(details[tk.ticket_id]) : `<span class="spinner text-accent"></span>`) : "";
+  const unread = tk.replies_count ? `<span class="chip chip-neutral">${esc(t("support.replies_n", {n: tk.replies_count}))}</span>` : "";
+  return `<article class="card p-0 ${tk.topic === "personal_info" ? "border-gold/60" : ""}" data-ticket="${tk.ticket_id}">
+    <button type="button" class="flex w-full items-center gap-3 px-4 py-3 text-left" aria-expanded="${open}"
+            aria-controls="ticket-body-${tk.ticket_id}" onclick="toggleTicket(${tk.ticket_id})">
+      <span class="min-w-0 flex-1">
+        <span class="block truncate font-medium">#${tk.ticket_id} · ${esc(tk.subject || tk.message.slice(0, 60))}</span>
+        <span class="block text-xs text-muted">${esc(t("topic." + tk.topic))} · ${esc(t("col.updated"))} ${esc(when(tk.updated_at))}</span>
+      </span>
+      ${unread}${statusChip(tk.status)}
+      <svg viewBox="0 0 24 24" class="size-5 shrink-0 text-muted transition ${open ? "rotate-180" : ""}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div id="ticket-body-${tk.ticket_id}" class="${open ? "" : "hidden"} border-t border-line px-4 py-4">${body}</div>
+  </article>`;
+}
+function draw() {
+  const list = tickets.filter(tk => !filter || tk.status === filter);
+  document.getElementById("tickets").innerHTML = list.map(itemOf).join("")
+    || `<p class="card text-center text-sm text-muted">${esc(t("support.no_tickets"))}</p>`;
+}
+async function loadTickets() {
+  tickets = await api("/api/support/tickets").catch(() => tickets);
+  await Promise.all([...opened].map(id => api(`/api/support/tickets/${id}`).then(tk => { details[id] = tk; }).catch(() => {})));
+  draw();
+}
+async function toggleTicket(id) {
+  if (opened.has(id)) { opened.delete(id); draw(); return; }
+  opened.add(id);
+  draw();
+  details[id] = await api(`/api/support/tickets/${id}`).catch(() => details[id]);
+  draw();
+}
+async function replyTicket(event, id) {
+  event.preventDefault();
+  const box = document.getElementById(`reply-${id}`);
+  try {
+    details[id] = await api(`/api/support/tickets/${id}/replies`, jsonPost({ message: box.value }));
+    await loadTickets();
+  } catch (e) { ticketResult.innerHTML = `<div class="alert alert-bad">${esc(e.message)}</div>`; }
+}
+async function setMine(id, action) {
+  try {
+    details[id] = await api(`/api/support/tickets/${id}/${action}`, jsonPost());
+    await loadTickets();
+  } catch (e) { ticketResult.innerHTML = `<div class="alert alert-bad">${esc(e.message)}</div>`; }
+}
+document.querySelectorAll("#my-filter [data-status]").forEach(b => b.addEventListener("click", () => {
+  filter = b.dataset.status;
+  document.querySelectorAll("#my-filter [data-status]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  draw();
+}));
+
+document.getElementById("ticket-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    const tk = await api("/api/support/tickets", jsonPost({
+      topic: topicSelect.value,
+      subject: document.getElementById("ticket-subject").value,
+      message: document.getElementById("ticket-message").value,
+    }));
+    event.target.reset();
+    syncTopicHint();
+    history.replaceState(null, "", location.pathname);
+    ticketResult.innerHTML = `<div class="alert alert-ok">${esc(t("support.created", {id: tk.ticket_id}))}</div>`;
+    opened.add(tk.ticket_id);
+    await loadTickets();
+  } catch (e) {
+    ticketResult.innerHTML = `<div class="alert alert-bad">${esc(e.message)}</div>`;
+  }
+});
+
+const openParam = Number(new URLSearchParams(location.search).get("open"));
+if (openParam) opened.add(openParam);
+loadTickets();
+// New answers of the support appear by themselves (not while the client is typing a reply).
+setInterval(() => {
+  const typing = [...document.querySelectorAll("#tickets textarea")].some(x => x.value || x === document.activeElement);
+  if (!typing) loadTickets();
+}, 10000);
+</script>
+{% endblock %}

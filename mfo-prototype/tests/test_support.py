@@ -154,4 +154,9 @@ def test_support_pages(client, alice):
     page = client.get("/support")
     assert page.status_code == 200 and "/api/support/public" in page.text
     dashboard = alice.get("/dashboard").text
-    assert 'id="ticket-form"' in dashboard and "/api/support/tickets" in dashboard
+    assert 'href="/support/my"' in dashboard and 'id="ticket-form"' not in dashboard   # support has its own page
+    assert 'id="support-fab"' in dashboard                                            # the round chat button
+    mine = alice.get("/support/my").text
+    assert 'id="ticket-form"' in mine and "/api/support/tickets" in mine and 'value="personal_info"' in mine
+    assert 'id="support-fab"' in mine and 'href="#new-ticket"' in mine   # on its own page: to the form
+    assert alice.get("/support", follow_redirects=False).headers["location"] == "/support/my"

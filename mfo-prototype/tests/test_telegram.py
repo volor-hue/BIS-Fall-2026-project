@@ -758,8 +758,13 @@ def test_openapi_stays_30_operations_without_telegram(client):
         ("get", "/api/analytics/portfolio"),
         ("post", "/api/clients/{client_id}/reset-biometrics"),
         ("get", "/api/i18n"),
+        # client profile and closing / reopening one's own support ticket
+        ("get", "/api/me/profile"),
+        ("patch", "/api/me/contacts"),
+        ("post", "/api/support/tickets/{ticket_id}/close"),
+        ("post", "/api/support/tickets/{ticket_id}/reopen"),
     }
-    assert len(operations) == 47
+    assert len(operations) == 51
     blob = str(spec).lower()
     assert "telegram" not in blob and "pairing" not in blob
     assert client.get("/docs").status_code == 200

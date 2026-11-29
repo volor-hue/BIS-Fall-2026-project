@@ -84,32 +84,13 @@
   </div>
 </div>
 
-<!-- Support (app/api/support.py): the client writes, an employee answers in /admin -> "Support". -->
-<section id="support" class="mt-8 grid gap-6 lg:grid-cols-3">
-  {% call ui.card(t("support.contact")) %}
-    <form id="ticket-form" class="space-y-3">
-      <div>
-        <label class="label" for="ticket-topic">{{ t("support.topic") }}</label>
-        <select id="ticket-topic" class="input">
-          {%- for topic in ["loan", "payment", "login_biometrics", "other"] %}
-          <option value="{{ topic }}">{{ t("topic." ~ topic) }}</option>
-          {%- endfor %}
-        </select>
-      </div>
-      {{ ui.field("ticket-subject", t("support.subject"), attrs='maxlength="120"') }}
-      <div>
-        <label class="label" for="ticket-message">{{ t("support.message") }}</label>
-        <textarea id="ticket-message" class="input" rows="3" minlength="5" maxlength="2000" required></textarea>
-      </div>
-      {{ ui.button(t("common.send"), type="submit", block=True) }}
-    </form>
-    <div id="ticket-result" class="mt-3"></div>
-  {% endcall %}
-  <div class="min-w-0 space-y-4 lg:col-span-2">
-    <h2 class="text-lg font-bold">{{ t("support.my_tickets") }}</h2>
-    <div id="tickets" class="space-y-2"></div>
-    <div id="ticket-view" class="card hidden"></div>
+<!-- Support moved to its own page /support/my (round chat button bottom right, base.html). -->
+<section id="support" class="mt-8 card flex flex-wrap items-center justify-between gap-3 border-gold/50 bg-gold-soft">
+  <div class="min-w-0">
+    <h2 class="card-title mb-1">{{ t("support.contact") }}</h2>
+    <p class="text-sm text-muted">{{ t("support.dash_note") }}</p>
   </div>
+  {{ ui.button(t("support.my_tickets"), href="/support/my", id="support-link") }}
 </section>
 
 <!-- Payment window: opens on "Pay". Card (saved cards, default first) / PayPal / Kaspi QR / WeChat Pay. DEMO, no money moves. -->
@@ -527,67 +508,6 @@ document.getElementById("loan-form").addEventListener("submit", (event) => {
   location.href = "/face?next=apply";
 });
 
-// 6) Support tickets: my tickets, one ticket with the conversation, a reply. Employees answer in /admin.
-let openTicketId = null;
-const ticketResult = document.getElementById("ticket-result");
-
-async function loadTickets() {
-  const tickets = await api("/api/support/tickets").catch(() => []);
-  document.getElementById("tickets").innerHTML = tickets.map(tk => `
-    <button type="button" class="card flex w-full items-center justify-between gap-3 p-3 text-left ${tk.ticket_id === openTicketId ? "border-accent" : ""}"
-            onclick="openTicket(${tk.ticket_id})">
-      <span class="min-w-0 truncate text-sm">#${tk.ticket_id} · ${esc(t("topic." + tk.topic))} · ${esc(tk.subject || tk.message.slice(0, 60))}</span>
-      ${statusChip(tk.status)}
-    </button>`).join("") || `<p class="text-sm text-muted">${esc(t("support.no_tickets"))}</p>`;
-}
-
-async function openTicket(ticketId) {
-  openTicketId = ticketId;
-  const tk = await api(`/api/support/tickets/${ticketId}`);
-  const view = document.getElementById("ticket-view");
-  show(view);
-  const replies = (tk.replies || []).map(r => `
-    <div class="rounded-control ${r.author_role === "employee" ? "bg-accent-soft" : "bg-bg"} p-3 text-sm">
-      <div class="mb-1 text-xs text-muted">${esc(r.author_role === "employee" ? t("support.staff") : t("support.you"))} · ${esc(r.created_at)}</div>
-      ${esc(r.message)}</div>`).join("");
-  const form = tk.status === "closed" ? `<p class="text-sm text-muted">${esc(t("support.closed_note"))}</p>` : `
-    <form onsubmit="replyTicket(event, ${tk.ticket_id})" class="flex gap-2">
-      <input id="ticket-reply" class="input" placeholder="${esc(t("support.reply_placeholder"))}" minlength="5" maxlength="2000" required>
-      <button class="btn btn-primary" type="submit">${esc(t("support.reply"))}</button></form>`;
-  view.innerHTML = `<div class="mb-3 flex items-center justify-between gap-2">
-      <h3 class="card-title mb-0">#${tk.ticket_id} · ${esc(t("topic." + tk.topic))}</h3>${statusChip(tk.status)}</div>
-    <div class="space-y-2"><div class="rounded-control bg-bg p-3 text-sm">
-      <div class="mb-1 text-xs text-muted">${esc(t("support.you"))} · ${esc(tk.created_at)}</div>
-      ${tk.subject ? `<b>${esc(tk.subject)}</b><br>` : ""}${esc(tk.message)}</div>${replies}</div>
-    <div class="mt-3">${form}</div>`;
-  loadTickets();
-}
-
-async function replyTicket(event, ticketId) {
-  event.preventDefault();
-  try {
-    await api(`/api/support/tickets/${ticketId}/replies`, jsonPost({ message: document.getElementById("ticket-reply").value }));
-    await openTicket(ticketId);
-  } catch (e) { ticketResult.innerHTML = `<div class="alert alert-bad">${esc(e.message)}</div>`; }
-}
-
-document.getElementById("ticket-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  try {
-    const tk = await api("/api/support/tickets", jsonPost({
-      topic: document.getElementById("ticket-topic").value,
-      subject: document.getElementById("ticket-subject").value,
-      message: document.getElementById("ticket-message").value,
-    }));
-    event.target.reset();
-    ticketResult.innerHTML = `<div class="alert alert-ok">${esc(t("support.created", {id: tk.ticket_id}))}</div>`;
-    await openTicket(tk.ticket_id);
-  } catch (e) {
-    ticketResult.innerHTML = `<div class="alert alert-bad">${esc(e.message)}</div>`;
-  }
-});
-loadTickets();
-setInterval(() => { loadTickets(); if (openTicketId && !document.getElementById("ticket-reply")?.value) openTicket(openTicketId); }, 10000);
 
 // Load now and then every 3 seconds ("real-time" status).
 function refresh() { loadApplications(); loadLoans(); }

@@ -21,7 +21,7 @@ def test_seed_creates_demo_data_without_faces(client, monkeypatch):
     assert seed.main([]) == 0          # a second run does not duplicate anything
     conn = sqlite3.connect(database.DB_FILE)
     count = lambda table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]  # noqa: E731
-    assert count("clients") == 4 and count("support_tickets") == 3
+    assert count("clients") == 4 and count("support_tickets") == 5
     assert count("loan_applications") == 4 and count("loans") >= 2
     assert conn.execute("SELECT COUNT(*) FROM employees WHERE role = 'credit_officer'").fetchone()[0] == 1
     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}

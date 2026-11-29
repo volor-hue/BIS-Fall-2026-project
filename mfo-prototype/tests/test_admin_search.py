@@ -141,10 +141,27 @@ def test_bot_find_uses_the_same_search(people):
     assert service.search_clients_by_name(NURBEK["iin"]) is None        # the bot never searches by IIN
 
 
-def test_admin_page_has_tabs_search_and_support_queue(staff, client):
+def test_admin_is_split_into_pages_with_a_side_menu(staff, client):
+    # /admin (statistics), /admin/search, /admin/applications, /admin/support: one side menu on every page.
     from app.core import security
     client.cookies.set(security.COOKIE_NAME, staff.headers["Authorization"].split()[1])
-    page = client.get("/admin").text
-    for marker in ('data-tab="clients"', 'data-tab="support"', 'id="search-q"', "/api/search", 'id="ticket-filter"',
-                   "/api/analytics/portfolio"):
-        assert marker in page
+    markers = {
+        "/admin": ('id="report-cards"', "/api/analytics/portfolio"),
+        "/admin/search": ('id="search-q"', "/api/search", 'id="client-drawer"', "reset-biometrics"),
+        "/admin/applications": ('id="waiting"', 'id="apps"', 'id="loans"', "/decision"),
+        "/admin/support": ('id="ticket-filter"', 'id="topic-filter"', 'id="tickets"', "personal_info"),
+    }
+    for path, wanted in markers.items():
+        page = client.get(path)
+        assert page.status_code == 200, path
+        for href in ("/admin", "/admin/search", "/admin/applications", "/admin/support"):
+            assert f'href="{href}"' in page.text, (path, href)
+        assert 'aria-current="page"' in page.text
+        for marker in wanted:
+            assert marker in page.text, (path, marker)
+
+
+def test_admin_pages_need_an_employee(client):
+    for path in ("/admin", "/admin/search", "/admin/applications", "/admin/support"):
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/login"

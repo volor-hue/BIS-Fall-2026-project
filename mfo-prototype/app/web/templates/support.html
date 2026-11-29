@@ -2,7 +2,7 @@
 {% import "components/ui.html" as ui with context %}
 {% block title %}{{ t("support.public_title") }}{% endblock %}
 {# Public support form for people who cannot log in (POST /api/support/public, rate-limited).
-   Logged-in clients write from the dashboard (/dashboard#support), employees answer in /admin. #}
+   Logged-in clients use /support/my (round chat button), employees answer in /admin/support. #}
 {% block content %}
 <div class="mx-auto max-w-md">
   {{ ui.page_header(t("support.public_title"), t("support.public_intro")) }}
@@ -12,7 +12,7 @@
     <div>
       <label class="label" for="pt-topic">{{ t("support.topic") }}</label>
       <select id="pt-topic" class="input">
-        {%- for topic in ["login_biometrics", "loan", "payment", "other"] %}
+        {%- for topic in ["login_biometrics", "loan", "payment", "personal_info", "other"] %}
         <option value="{{ topic }}">{{ t("topic." ~ topic) }}</option>
         {%- endfor %}
       </select>

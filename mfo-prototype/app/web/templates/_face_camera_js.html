@@ -5,14 +5,11 @@
 const FaceCam = (() => {
   const FRAMES_PER_TURN = 8;     // frames recorded during one head turn
   const FRAME_GAP_MS = 250;      // 8 x 250 ms = 2 seconds per turn
-  // Texts: window.I18N of base.html (RU/KK/EN/ZH); the old Bootstrap pages have no I18N -> Russian.
-  const ct = (key, fallback) => (window.I18N || {})[key] ?? fallback;
-  const TURN_TEXT = { right: ct("camera.turn_right", "Поверните голову вправо →"),
-                      left: ct("camera.turn_left", "← Поверните голову влево") };
+  // Texts: t() of static/app.js = window.I18N of base.html (RU / KK / EN / ZH, keys camera.*).
+  const TURN_TEXT = { right: t("camera.turn_right"), left: t("camera.turn_left") };
   // Short labels inside the semi-transparent hint over the video (see _face_camera.html).
-  const HINT_LABEL = { straight: ct("camera.straight", "Смотрите прямо"), right: ct("camera.hint_right", "Направо →"),
-                       left: ct("camera.hint_left", "← Налево"),
-                       ok: ct("camera.hint_ok", "Готово ✔"), wait: ct("camera.hint_wait", "Проверяю...") };
+  const HINT_LABEL = { straight: t("camera.straight"), right: t("camera.hint_right"), left: t("camera.hint_left"),
+                       ok: t("camera.hint_ok"), wait: t("camera.hint_wait") };
   const video = document.getElementById("video");
   const canvas = document.getElementById("canvas");
   const instruction = document.getElementById("instruction");
@@ -54,7 +51,7 @@ const FaceCam = (() => {
 
   // "Look straight": `count` frames into form field `field`.
   async function captureStraight(form, field, count) {
-    say(ct("camera.look_straight", "Смотрите прямо в камеру"));
+    say(t("camera.look_straight"));
     hint("straight");
     await sleep(1200);
     for (let i = 0; i < count; i++) {
@@ -77,7 +74,7 @@ const FaceCam = (() => {
       }
       await stepDone();
       if (s < steps.length - 1) {
-        say(ct("camera.straight", "Смотрите прямо"));
+        say(t("camera.straight"));
         hint("straight");
         await sleep(600);
       }
@@ -102,11 +99,11 @@ const FaceCam = (() => {
       await captureStraight(form, "frames_front", 3);
       setProgress(0.15);
       await captureTurns(start.steps, form, 0.15, 0.9);
-      say(ct("camera.hint_wait", "Проверяю..."));
+      say(t("camera.hint_wait"));
       hint("wait");
       const result = await post("/api/face/enroll/finish", form);
       setProgress(result.passed ? 1 : 0);
-      say(result.passed ? ct("camera.enroll_done", "Биометрия пройдена ✔") : ct("camera.failed", "Не получилось"));
+      say(result.passed ? t("camera.enroll_done") : t("camera.failed"));
       if (result.passed) await stepDone(1000);
       return result;
     } finally {
@@ -114,6 +111,13 @@ const FaceCam = (() => {
     }
   }
 
-  return { open, grab, say, hint, stepDone, sleep, setProgress, captureTurns, post, enroll };
+  // The reason of a result in the language of the page: the server sends reason_code + reason_params
+  // (app/face_auth/reasons.py), the text is t("facereason.<code>"). Unknown code -> the server text.
+  function reasonText(data) {
+    const key = data && data.reason_code ? "facereason." + data.reason_code : null;
+    return key && (window.I18N || {})[key] ? t(key, data.reason_params || {}) : String((data && data.reason) || "");
+  }
+
+  return { open, grab, say, hint, stepDone, sleep, setProgress, captureTurns, post, enroll, reasonText };
 })();
 </script>

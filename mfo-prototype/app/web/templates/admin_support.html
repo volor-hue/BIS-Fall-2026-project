@@ -1,0 +1,117 @@
+{% extends "admin_base.html" %}
+{# /admin/support - the ticket queue (GET /api/support/tickets?status=&topic=), a ticket with its dialog
+   (GET /{id}), reply (POST /{id}/replies: new -> in_progress), status (POST /{id}/status).
+   "personal_info" tickets (a client asks to change profile data, from /profile) are marked in gold:
+   the employee checks the documents before changing anything. #}
+{% block admin_title %}{{ t("admin.nav_support") }}{% endblock %}
+{% block admin_content %}
+{{ ui.page_header(t("support.queue"), t("admin.support_intro")) }}
+
+<div class="mb-4 flex flex-wrap items-end gap-4">
+  <div class="flex flex-wrap gap-2" id="ticket-filter" role="group" aria-label="{{ t('col.status') }}">
+    <button type="button" class="btn btn-primary btn-sm" data-status="" aria-pressed="true">{{ t("support.filter_all") }}</button>
+    {%- for s in ["new", "in_progress", "closed"] %}
+    <button type="button" class="btn btn-secondary btn-sm" data-status="{{ s }}" aria-pressed="false">{{ t("status." ~ s) }}</button>
+    {%- endfor %}
+  </div>
+  <div>
+    <label class="label" for="topic-filter">{{ t("col.topic") }}</label>
+    <select id="topic-filter" class="input py-1.5 text-sm">
+      <option value="">{{ t("support.filter_all") }}</option>
+      {%- for topic in ["loan", "payment", "login_biometrics", "personal_info", "other"] %}
+      <option value="{{ topic }}">{{ t("topic." ~ topic) }}</option>
+      {%- endfor %}
+    </select>
+  </div>
+</div>
+
+<div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+  <div class="min-w-0">
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>№</th><th>{{ t("col.topic") }}</th><th>{{ t("col.from") }}</th>
+          <th>{{ t("col.status") }} · {{ t("col.updated") }}</th></tr></thead>
+        <tbody id="tickets"></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="min-w-0">
+    <div id="ticket-view" class="card hidden"></div>
+    <p id="ticket-empty" class="card text-center text-sm text-muted">{{ t("admin.pick_ticket") }}</p>
+  </div>
+</div>
+{% endblock %}
+
+{% block admin_scripts %}
+<script>
+let ticketStatus = "", ticketTopic = "", openTicketId = null;
+document.querySelectorAll("#ticket-filter [data-status]").forEach(b => b.addEventListener("click", () => {
+  ticketStatus = b.dataset.status;
+  document.querySelectorAll("#ticket-filter [data-status]").forEach(x => {
+    x.classList.toggle("btn-primary", x === b); x.classList.toggle("btn-secondary", x !== b);
+    x.setAttribute("aria-pressed", x === b);
+  });
+  loadTickets();
+}));
+document.getElementById("topic-filter").addEventListener("change", (e) => { ticketTopic = e.target.value; loadTickets(); });
+
+const personalMark = (tk) => tk.topic === "personal_info"
+  ? ` <span class="chip bg-gold-soft text-gold-strong" title="${esc(t("admin.personal_info_hint"))}">${esc(t("admin.personal_info_mark"))}</span>` : "";
+function fromWhom(tk) {
+  return tk.client_id ? `${esc(tk.client_name || "")} (#${tk.client_id})`
+    : `${esc(tk.guest_name || "")} <span class="chip chip-neutral">${esc(t("support.guest"))}</span><br><span class="text-xs text-muted">${esc(tk.guest_contact || "")}</span>`;
+}
+async function loadTickets() {
+  const query = new URLSearchParams();
+  if (ticketStatus) query.set("status", ticketStatus);
+  if (ticketTopic) query.set("topic", ticketTopic);
+  const tickets = await getJson(`/api/support/tickets?${query}`).catch(() => []);
+  document.getElementById("tickets").innerHTML = tickets.map(tk => `
+    <tr class="cursor-pointer ${tk.ticket_id === openTicketId ? "bg-accent-soft" : ""} ${tk.topic === "personal_info" ? "border-l-4 border-gold" : ""}"
+        data-topic="${esc(tk.topic)}" onclick="openTicket(${tk.ticket_id})">
+      <td class="mono">${tk.ticket_id}</td><td>${esc(t("topic." + tk.topic))}${personalMark(tk)}<br><span class="text-xs text-muted">${esc(tk.subject || "")}</span></td>
+      <td>${fromWhom(tk)}</td><td>${statusChip(tk.status)}<br><span class="text-xs text-muted">${esc(when(tk.updated_at))}</span></td></tr>`).join("")
+    || emptyRow(4, "support.no_tickets");
+}
+async function openTicket(ticketId) {
+  openTicketId = ticketId;
+  const tk = await getJson(`/api/support/tickets/${ticketId}`);
+  const lines = [{ author_role: "client", message: tk.message, created_at: tk.created_at }].concat(tk.replies || []);
+  const view = document.getElementById("ticket-view");
+  show(view);
+  show(document.getElementById("ticket-empty"), false);
+  view.innerHTML = `<div class="mb-2 flex items-start justify-between gap-2">
+      <h3 class="card-title mb-0">#${tk.ticket_id} · ${esc(t("topic." + tk.topic))}${tk.subject ? " · " + esc(tk.subject) : ""}</h3>${statusChip(tk.status)}</div>
+    <p class="mb-3 text-sm">${fromWhom(tk)}</p>
+    ${tk.topic === "personal_info" ? `<div class="alert mb-3 border-gold/40 bg-gold-soft text-ink">${esc(t("admin.personal_info_hint"))}
+      ${tk.client_id ? ` <a href="/admin/search?q=${tk.client_id}">${esc(t("admin.open_card"))}</a>` : ""}</div>` : ""}
+    <div class="flex max-h-[28rem] flex-col gap-2 overflow-y-auto">${lines.map(r => {
+      const who = r.author_role === "employee" ? t("support.staff") + (r.employee_name ? " · " + r.employee_name : "") : t("col.client");
+      return `<div class="bubble ${r.author_role === "employee" ? "bubble-me" : "bubble-them"}"><span class="bubble-meta">${esc(who)} · ${esc(when(r.created_at))}</span>${esc(r.message)}</div>`;
+    }).join("")}</div>
+    <form onsubmit="replyTicket(event, ${tk.ticket_id})" class="mt-3 flex flex-col gap-2">
+      <label class="sr-only" for="ticket-reply">${esc(t("support.reply"))}</label>
+      <textarea id="ticket-reply" class="input" rows="2" placeholder="${esc(t("support.reply_placeholder"))}" minlength="1" maxlength="2000" required></textarea>
+      <button class="btn btn-primary self-end" type="submit">${esc(t("support.reply"))}</button></form>
+    <div class="mt-3 flex flex-wrap items-center gap-2"><span class="text-xs text-muted">${esc(t("col.status"))}:</span>${["new", "in_progress", "closed"].map(s =>
+      `<button type="button" class="btn btn-sm ${tk.status === s ? "btn-primary" : "btn-secondary"}" onclick="setTicketStatus(${tk.ticket_id}, '${s}')">${esc(t("status." + s))}</button>`).join("")}</div>`;
+  loadTickets();
+}
+async function replyTicket(event, ticketId) {
+  event.preventDefault();
+  try { await postJson(`/api/support/tickets/${ticketId}/replies`, { message: document.getElementById("ticket-reply").value }); }
+  catch (e) { alert(e.message); }
+  openTicket(ticketId); loadBadges();
+}
+async function setTicketStatus(ticketId, status) {
+  try { await postJson(`/api/support/tickets/${ticketId}/status`, { status }); } catch (e) { alert(e.message); }
+  openTicket(ticketId); loadBadges();
+}
+
+loadTickets();
+const startTicket = Number(new URLSearchParams(location.search).get("open"));
+if (startTicket) openTicket(startTicket);
+setInterval(() => { loadTickets(); const box = document.getElementById("ticket-reply");
+  if (openTicketId && box && !box.value && box !== document.activeElement) openTicket(openTicketId); }, 5000);
+</script>
+{% endblock %}

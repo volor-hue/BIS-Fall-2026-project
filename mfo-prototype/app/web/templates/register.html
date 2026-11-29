@@ -1,57 +1,68 @@
-{% extends "base_legacy.html" %}
+{% extends "base.html" %}
+{% import "components/ui.html" as ui with context %}
+{% block title %}{{ t("register.title") }}{% endblock %}
+{# Registration: POST /register (app/web/pages.py) -> tables clients, employment, documents (+ face_references).
+   Biometrics: "Пройти биометрию" -> POST /api/face/enroll/start + /finish -> one-time enrollment_token
+   in the hidden field; the server checks it again when the form is sent. #}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-9">
-    <h2>Client registration</h2>
-    {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
-    <!-- enctype="multipart/form-data" is required to send a file -->
-    <form method="post" action="/register" enctype="multipart/form-data" class="card card-body">
-      <h5>Personal data <small class="text-muted">(table: clients)</small></h5>
-      <div class="row g-3">
-        <div class="col-md-6"><label class="form-label">Full name</label>
-          <input name="full_name" class="form-control" required></div>
-        <div class="col-md-6"><label class="form-label">IIN (12 digits)</label>
-          <!-- pattern checks 12 digits in the browser; the server checks again -->
-          <input name="iin" class="form-control" pattern="[0-9]{12}" maxlength="12" required></div>
-        <div class="col-md-6"><label class="form-label">Phone</label>
-          <input name="phone" class="form-control" placeholder="+7 7xx xxx xx xx" required></div>
-        <div class="col-md-6"><label class="form-label">Email (used for login)</label>
-          <input name="email" type="email" class="form-control" required></div>
-        <div class="col-md-6"><label class="form-label">Password</label>
-          <input name="password" type="password" class="form-control" minlength="4" required></div>
-        <div class="col-md-6"><label class="form-label">Birth date</label>
-          <input name="birth_date" type="date" class="form-control" required></div>
-        <div class="col-md-8"><label class="form-label">Address</label>
-          <input name="address" class="form-control"></div>
-        <div class="col-md-4"><label class="form-label">Marital status</label>
-          <select name="marital_status" class="form-select">
-            <option>Single</option><option>Married</option><option>Divorced</option><option>Widowed</option>
-          </select></div>
+<div class="mx-auto max-w-3xl">
+  {{ ui.page_header(t("register.title"), t("register.subtitle")) }}
+  {% if error %}<div class="mb-4">{{ ui.alert(error, "bad") }}</div>{% endif %}
+
+  <!-- enctype="multipart/form-data" is required to send a file -->
+  <form method="post" action="/register" enctype="multipart/form-data" class="space-y-6" id="register-form">
+    {% call ui.card(t("register.personal")) %}
+      <div class="grid gap-4 sm:grid-cols-2">
+        {{ ui.field("full_name", t("register.full_name"), required=True, attrs='maxlength="120" autocomplete="name"') }}
+        {#- pattern checks 12 digits in the browser; the server checks again -#}
+        {{ ui.field("iin", t("register.iin_label"), required=True, attrs='pattern="[0-9]{12}" maxlength="12" inputmode="numeric"') }}
+        {{ ui.field("phone", t("register.phone"), type="tel", required=True, placeholder=t("register.phone_ph"), attrs='autocomplete="tel"') }}
+        {{ ui.field("email", t("register.email"), type="email", required=True, attrs='autocomplete="email" autocapitalize="none"') }}
+        {{ ui.field("password", t("register.password"), type="password", required=True, attrs='minlength="4" autocomplete="new-password"') }}
+        {{ ui.field("birth_date", t("register.birth_date"), type="date", required=True) }}
+        <div class="sm:col-span-2 grid gap-4 sm:grid-cols-3">
+          <div class="sm:col-span-2">{{ ui.field("address", t("register.address"), attrs='maxlength="200" autocomplete="street-address"') }}</div>
+          <div>
+            <label class="label" for="marital_status">{{ t("register.marital") }}</label>
+            <select id="marital_status" name="marital_status" class="input">
+              {%- for value in ["Single", "Married", "Divorced", "Widowed"] %}
+              <option value="{{ value }}">{{ t("marital." ~ value) }}</option>
+              {%- endfor %}
+            </select>
+          </div>
+        </div>
       </div>
-      <h5 class="mt-4">Employment <small class="text-muted">(table: employment)</small></h5>
-      <div class="row g-3">
-        <div class="col-md-5"><label class="form-label">Employer</label>
-          <input name="employer_name" class="form-control" required></div>
-        <div class="col-md-3"><label class="form-label">Position</label>
-          <input name="position" class="form-control"></div>
-        <div class="col-md-4"><label class="form-label">Monthly income (KZT)</label>
-          <input name="monthly_income" type="number" min="0" step="1" class="form-control" required></div>
+    {% endcall %}
+
+    {% call ui.card(t("register.employment")) %}
+      <div class="grid gap-4 sm:grid-cols-3">
+        {{ ui.field("employer_name", t("register.employer"), required=True, attrs='maxlength="120"') }}
+        {{ ui.field("position", t("register.position"), attrs='maxlength="120"') }}
+        {{ ui.field("monthly_income", t("register.income"), type="number", required=True, attrs='min="0" step="1" inputmode="numeric"') }}
       </div>
-      <h5 class="mt-4">Passport <small class="text-muted">(table: documents, file saved to uploads/)</small></h5>
-      <input name="passport_photo" type="file" accept="image/*,.pdf" class="form-control">
-      <h5 class="mt-4">Биометрия <small class="text-muted">(вместо фото 3x4: лицо снимается камерой, table: face_references)</small></h5>
+    {% endcall %}
+
+    {% call ui.card(t("register.passport")) %}
+      <label class="label" for="passport_photo">{{ t("register.passport_file") }}</label>
+      <input id="passport_photo" name="passport_photo" type="file" accept="image/*,.pdf" class="input" aria-describedby="passport-note">
+      <p class="hint" id="passport-note">{{ t("register.passport_note") }}</p>
+    {% endcall %}
+
+    {% call ui.card(t("register.biometrics")) %}
       <input type="hidden" name="enrollment_token" id="enrollment_token" value="{{ enrollment_token or '' }}">
-      <p class="text-muted mb-2">Нажмите кнопку, смотрите прямо в камеру, потом поверните голову вправо и влево по подсказке.
-        Сохраняются только числа-«отпечатки» лица, сами снимки не сохраняются.</p>
-      <div id="bio-box" class="card card-body d-none mb-2">
-        {% with first_instruction="Смотрите прямо в камеру" %}{% include "_face_camera.html" %}{% endwith %}
+      <p class="mb-3 text-sm text-muted">{{ t("register.bio_text") }}</p>
+      <div id="bio-box" class="mb-3 hidden">
+        {% with first_instruction=t("camera.look_straight") %}{% include "_face_camera.html" %}{% endwith %}
       </div>
-      <button type="button" id="bio-btn" class="btn btn-outline-primary">Пройти биометрию</button>
-      <div id="bio-result" class="mt-2"></div>
-      <button class="btn btn-primary mt-4" id="register-btn">Register</button>
-      <p class="mt-2 mb-0">Already registered? <a href="/login">Log in</a></p>
-    </form>
-  </div>
+      {{ ui.button(t("register.bio_button"), kind="secondary", id="bio-btn") }}
+      <div id="bio-result" class="mt-3" aria-live="polite"></div>
+    {% endcall %}
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <p class="text-sm">{{ t("register.have_account") }} <a href="/login">{{ t("register.login_link") }}</a></p>
+      {{ ui.button(t("register.submit"), type="submit", id="register-btn") }}
+    </div>
+  </form>
 </div>
 {% endblock %}
 
@@ -64,38 +75,38 @@ const bioButton = document.getElementById("bio-btn");
 const bioResult = document.getElementById("bio-result");
 const tokenField = document.getElementById("enrollment_token");
 const BIOMETRICS_REQUIRED = {{ "true" if enroll_required else "false" }};  // FACE_ENROLL_REQUIRED
-const bioShow = (cls, html) => bioResult.innerHTML = `<div class="alert alert-${cls} mb-0">${html}</div>`;
+const bioShow = (kind, html) => bioResult.innerHTML = `<div class="alert alert-${kind}">${html}</div>`;
 
 function biometricsDone() {
-  bioButton.textContent = "Пройти биометрию заново";
-  bioShow("success", "<b>Биометрия пройдена ✔</b> Теперь заполните форму и нажмите Register.");
+  bioButton.textContent = t("register.bio_again");
+  bioShow("ok", `<b>${esc(t("register.bio_done"))}</b>`);
 }
 if (tokenField.value) biometricsDone();
 
 bioButton.addEventListener("click", async () => {
   bioButton.disabled = true;
-  document.getElementById("bio-box").classList.remove("d-none");
+  show(document.getElementById("bio-box"));
   bioResult.innerHTML = "";
   try {
     const result = await FaceCam.enroll();
     if (!result.passed) {
-      return bioShow("warning", `<b>Не получилось ✘</b><br>${esc(result.reason)}<br>Нажмите кнопку и попробуйте ещё раз.`);
+      return bioShow("warn", `<b>${esc(t("common.failed"))}</b><br>${esc(FaceCam.reasonText(result))}<br>${esc(t("register.try_again"))}`);
     }
     tokenField.value = result.enrollment_token;
     biometricsDone();
   } catch (e) {
-    FaceCam.say("Ошибка");
-    bioShow("danger", "Ошибка: " + esc(e.message) +
-      "<br>Разрешите доступ к камере и откройте сайт как http://127.0.0.1 или localhost.");
+    FaceCam.say(t("common.error"));
+    bioShow("bad", `${esc(t("common.error"))}: ${esc(e.message)}<br>${esc(t("register.camera_error"))}`);
   } finally {
     bioButton.disabled = false;
   }
 });
 
-document.querySelector("form").addEventListener("submit", (event) => {
+document.getElementById("register-form").addEventListener("submit", (event) => {
   if (BIOMETRICS_REQUIRED && !tokenField.value) {
     event.preventDefault();
-    bioShow("warning", "Сначала пройдите биометрию (кнопка «Пройти биометрию»).");
+    bioShow("warn", esc(t("register.bio_first")));
+    bioButton.focus();
   }
 });
 </script>

@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% import "components/ui.html" as ui with context %}
+{% block title %}{{ t("profile.title") }}{% endblock %}
+{# The client's profile. Registration data is READ-ONLY (a change = a support ticket, topic personal_info,
+   an employee checks the documents). Only the phone and the e-mail are changed here: PATCH /api/me/contacts
+   (app/api/profile.py; any other field is refused by the server). #}
+{% block content %}
+{% set p = profile %}
+{% macro change_link(field) -%}
+<a class="text-xs" href="/support/my?topic=personal_info&amp;field={{ field }}" data-change="{{ field }}">{{ t("profile.change") }}</a>
+{%- endmacro %}
+{% macro row(field, label, value) -%}
+<div>
+  <dt class="flex items-center justify-between gap-2">{{ label }} {{ change_link(field) }}</dt>
+  <dd{% if field == "iin" %} class="mono"{% endif %}>{{ value if value else "—" }}</dd>
+</div>
+{%- endmacro %}
+{% call ui.page_header(t("profile.title"), t("profile.subtitle")) %}
+  {{ ui.button(t("profile.request_change"), kind="secondary", href="/support/my?topic=personal_info", id="request-change") }}
+{% endcall %}
+
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="min-w-0 space-y-6 lg:col-span-2">
+    {% call ui.card(t("profile.personal"), id="profile-readonly") %}
+      <p class="mb-4 flex items-center gap-2 text-xs text-muted">
+        <svg viewBox="0 0 24 24" class="size-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        {{ t("profile.readonly_note") }}
+      </p>
+      <dl class="dl-grid">
+        {{ row("full_name", t("register.full_name"), p.full_name) }}
+        {{ row("iin", t("col.iin"), p.iin_masked) }}
+        {{ row("birth_date", t("register.birth_date"), p.birth_date) }}
+        {{ row("marital_status", t("register.marital"), t("marital." ~ p.marital_status) if p.marital_status else "") }}
+        <div class="sm:col-span-2">{{ row("address", t("register.address"), p.address) }}</div>
+        <div><dt>{{ t("profile.client_id") }}</dt><dd class="mono">{{ p.client_id }}</dd></div>
+        <div><dt>{{ t("profile.registered") }}</dt><dd>{{ p.created_at }}</dd></div>
+      </dl>
+    {% endcall %}
+
+    {% call ui.card(t("register.employment")) %}
+      {% if p.employment %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>{{ t("register.employer") }}</th><th>{{ t("register.position") }}</th><th>{{ t("col.income") }}</th></tr></thead>
+          <tbody>
+            {%- for job in p.employment %}
+            <tr><td>{{ job.employer_name }}</td><td>{{ job.position or "—" }}</td><td class="money">{{ job.monthly_income|money }}</td></tr>
+            {%- endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="hint mt-2 flex justify-between gap-2"><span>{{ t("dash.income") }}: <b class="money">{{ p.total_monthly_income|money }}</b></span>{{ change_link("employment") }}</p>
+      {% else %}{{ ui.empty_state(t("profile.no_jobs")) }}{% endif %}
+    {% endcall %}
+
+    {% call ui.card(t("profile.docs_bio")) %}
+      <dl class="dl-grid">
+        <div>
+          <dt>{{ t("register.passport") }}</dt>
+          <dd>{% if p.documents %}{{ ui.status("PASS") }} {{ t("profile.docs_n", n=p.documents|length) }}{% else %}<span class="chip chip-neutral">{{ t("profile.no_docs") }}</span>{% endif %}</dd>
+        </div>
+        <div>
+          <dt>{{ t("col.biometrics") }}</dt>
+          <dd>{% if p.has_biometrics %}<span class="chip chip-ok">{{ t("profile.bio_on") }}</span>{% else %}<span class="chip chip-warn">{{ t("profile.bio_off") }}</span> <a href="/face" class="text-xs">{{ t("register.bio_button") }}</a>{% endif %}</dd>
+        </div>
+      </dl>
+      <p class="hint mt-3">{{ t("profile.bio_note") }}</p>
+    {% endcall %}
+  </div>
+
+  <div class="space-y-6">
+    {% call ui.card(t("profile.contacts"), id="contacts") %}
+      <p class="mb-3 text-sm text-muted">{{ t("profile.contacts_note") }}</p>
+      <form id="contacts-form" class="space-y-3" novalidate>
+        {{ ui.field("c-phone", t("register.phone"), type="tel", value=p.phone or "", required=True,
+                    placeholder=t("register.phone_ph"), attrs='maxlength="40" autocomplete="tel"') }}
+        {{ ui.field("c-email", t("profile.email"), type="email", value=p.email, required=True,
+                    hint=t("profile.email_hint"), attrs='maxlength="120" autocomplete="email" autocapitalize="none"') }}
+        {{ ui.button(t("profile.save"), type="submit", block=True, id="contacts-save") }}
+      </form>
+      <div id="contacts-result" class="mt-3" aria-live="polite"></div>
+    {% endcall %}
+
+    <section class="card border-gold/50 bg-gold-soft">
+      <h2 class="card-title">{{ t("profile.how_title") }}</h2>
+      <ol class="list-decimal space-y-1 pl-5 text-sm">
+        <li>{{ t("profile.how_1") }}</li>
+        <li>{{ t("profile.how_2") }}</li>
+        <li>{{ t("profile.how_3") }}</li>
+      </ol>
+      <div class="mt-4">{{ ui.button(t("profile.request_change"), href="/support/my?topic=personal_info", block=True) }}</div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Phone + e-mail: PATCH /api/me/contacts. The server checks the format and that the e-mail is free (409).
+const contactsResult = document.getElementById("contacts-result");
+document.getElementById("contacts-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = document.getElementById("contacts-save");
+  button.disabled = true;
+  contactsResult.innerHTML = "";
+  try {
+    const response = await fetch("/api/me/contacts", {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone: document.getElementById("c-phone").value.trim(),
+                             email: document.getElementById("c-email").value.trim() }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : t("pay.check_input"));
+    document.getElementById("c-phone").value = data.phone || "";
+    document.getElementById("c-email").value = data.email || "";
+    contactsResult.innerHTML = `<div class="alert alert-ok">${esc(t("profile.saved"))}</div>`;
+  } catch (e) {
+    contactsResult.innerHTML = `<div class="alert alert-bad">${esc(e.message)}</div>`;
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+{% endblock %}

@@ -4,8 +4,18 @@
 # The forms use the SAME services as the API (app/services/), so the rules are the same.
 # The page JavaScript then calls /api/* with the access_token cookie.
 # Texts: in the language of the request (app/web/i18n.py: the "lang" cookie / browser language).
+#   /register         registration + biometrics (POST /register, /api/face/enroll/*)
+#   /dashboard        client: loan application, applications, loans, payments
+#   /profile          client: registration data READ-ONLY; phone + e-mail editable (/api/me/*),
+#                     anything else -> "Request a change" = a support ticket with topic personal_info
+#   /support/my       client: new ticket + "My requests" (accordion with the dialog, close / reopen)
+#   /support          guest: a support form for people who cannot log in (POST /api/support/public);
+#                     a logged-in client is sent to /support/my
 #   /forgot-password  forgot password -> face check -> new password (logic: /api/auth/password-reset/*)
-#   /support          a support form for people who cannot log in (logic: POST /api/support/public)
+#   /admin            employee: statistics (portfolio analytics + counts)
+#   /admin/search     employee: client search + client card (reset biometrics: admin only)
+#   /admin/applications  employee: approval queue, checks, approve / reject, issued loans
+#   /admin/support    employee: ticket queue (filters by status and topic), dialog, reply, status
 # ------------------------------------------------------------
 import logging
 
@@ -17,7 +27,7 @@ from app.core import config, security
 from app.core.logs import audit, mask_login
 from app.core.rate_limit import AUTH_LIMIT, limiter
 from app.db import database
-from app.services import clients, documents, password_reset
+from app.services import clients, documents, password_reset, profile
 from app.services.auth import check_credentials
 from app.services.errors import RuleError
 from app.web import i18n
@@ -169,16 +179,64 @@ def client_dashboard(request: Request):
                                        "user_name": client["full_name"], "user_role": "client"})
 
 
-@router.get("/admin")
-def admin_dashboard(request: Request):
+def current_client(request):
+    client_id = current_client_id(request)
+    return database.get_client(client_id) if client_id else None
+
+
+@router.get("/profile")
+def client_profile(request: Request):
+    client = current_client(request)
+    if client is None:
+        return RedirectResponse("/login", status_code=303)
+    return templates.TemplateResponse(request, "profile.html",
+                                      {"profile": profile.get_profile(client["client_id"]),
+                                       "user_name": client["full_name"], "user_role": "client"})
+
+
+@router.get("/support/my")
+def client_support(request: Request):
+    client = current_client(request)
+    if client is None:
+        return RedirectResponse("/login", status_code=303)
+    return templates.TemplateResponse(request, "support_my.html",
+                                      {"client": client, "user_name": client["full_name"], "user_role": "client"})
+
+
+# The employee pages share admin_base.html (side menu). section = the active menu item.
+ADMIN_PAGES = {"stats": "admin.html", "search": "admin_search.html",
+               "applications": "admin_applications.html", "support": "admin_support.html"}
+
+
+def employee_page(request, section):
     employee_id = current_employee_id(request)
     employee = database.get_employee(employee_id) if employee_id else None
     if employee is None:
         return RedirectResponse("/login", status_code=303)
-    return templates.TemplateResponse(request, "admin.html",
-                                      {"employee": employee, "user_role": "employee",
+    return templates.TemplateResponse(request, ADMIN_PAGES[section],
+                                      {"employee": employee, "user_role": "employee", "section": section,
                                        "is_admin": employee["role"] == "admin",
                                        "user_name": employee["full_name"] + " (" + employee["role"] + ")"})
+
+
+@router.get("/admin")
+def admin_dashboard(request: Request):
+    return employee_page(request, "stats")
+
+
+@router.get("/admin/search")
+def admin_search_page(request: Request):
+    return employee_page(request, "search")
+
+
+@router.get("/admin/applications")
+def admin_applications_page(request: Request):
+    return employee_page(request, "applications")
+
+
+@router.get("/admin/support")
+def admin_support_page(request: Request):
+    return employee_page(request, "support")
 
 
 @router.get("/forgot-password")
@@ -190,5 +248,5 @@ def forgot_password_page(request: Request):
 @router.get("/support")
 def support_page(request: Request):
     if current_client_id(request):
-        return RedirectResponse("/dashboard#support", status_code=303)
+        return RedirectResponse("/support/my", status_code=303)
     return templates.TemplateResponse(request, "support.html", {})

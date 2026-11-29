@@ -13,8 +13,11 @@ from app.web.templates import money
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, "app", "web")
 TEMPLATES = os.path.join(WEB, "templates")
-MIGRATED = ["base.html", "login.html", "dashboard.html", "admin.html", "styleguide.html",
-            "forgot_password.html", "support.html"]
+MIGRATED = ["base.html", "login.html", "dashboard.html", "styleguide.html", "forgot_password.html", "support.html",
+            "register.html", "face.html", "profile.html", "support_my.html", "admin_base.html", "admin.html",
+            "admin_search.html", "admin_applications.html", "admin_support.html"]
+# Employee pages extend admin_base.html (side menu), which extends base.html.
+ADMIN_PAGES = {"admin.html", "admin_search.html", "admin_applications.html", "admin_support.html"}
 
 
 def read(*parts):
@@ -88,7 +91,9 @@ def test_migrated_pages_use_the_new_base_without_bootstrap():
     for name in MIGRATED:
         text = read(TEMPLATES, name)
         assert "bootstrap" not in text.lower(), name
-        if name != "base.html":
+        if name in ADMIN_PAGES:
+            assert '{% extends "admin_base.html" %}' in text, name
+        elif name != "base.html":
             assert '{% extends "base.html" %}' in text, name
     assert "/static/app.css" in read(TEMPLATES, "base.html")
 

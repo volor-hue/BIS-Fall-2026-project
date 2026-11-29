@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% import "components/ui.html" as ui with context %}
+{#- app/web/templates/admin_base.html - the layout of the employee pages: a side menu + one section.
+    A page:  {% extends "admin_base.html" %}  {% block admin_title %}...{% endblock %}
+             {% block admin_content %}...{% endblock %}  {% block admin_scripts %}<script>...</script>{% endblock %}
+    Pages (app/web/pages.py, ADMIN_PAGES): /admin (stats), /admin/search, /admin/applications, /admin/support.
+    Shared JS here: getJson, postJson, when, emptyRow, EMPLOYEE_ID, IS_ADMIN, loadBadges(). -#}
+{% block title %}{% block admin_title %}{{ t("admin.title") }}{% endblock %} · {{ t("admin.title") }}{% endblock %}
+{% block content %}
+{% set ADMIN_MENU = [
+  ("stats", "/admin", "admin.nav_stats", "M4 19V10M10 19V5M16 19v-7M22 19H2"),
+  ("search", "/admin/search", "admin.nav_search", "m21 21-4.3-4.3M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z"),
+  ("applications", "/admin/applications", "admin.nav_apps", "M9 12l2 2 4-4M5 4h14v16H5z"),
+  ("support", "/admin/support", "admin.nav_support", "M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z"),
+] %}
+<div class="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+  <aside class="lg:sticky lg:top-4 lg:self-start">
+    <p class="mb-2 hidden px-3 text-xs font-semibold uppercase tracking-wide text-muted lg:block">{{ t("admin.title") }}</p>
+    <nav class="sidenav rounded-card bg-bg p-1" aria-label="{{ t('admin.title') }}">
+      {%- for key, href, label, icon in ADMIN_MENU %}
+      <a href="{{ href }}" class="sidenav-link" data-section="{{ key }}"{% if section == key %} aria-current="page"{% endif %}>
+        <span class="inline-flex items-center gap-2">
+          <svg viewBox="0 0 24 24" class="size-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ icon }}"/></svg>
+          {{ t(label) }}
+        </span>
+        {%- if key == "applications" %}<span id="nav-waiting" class="chip chip-warn hidden">0</span>{% endif %}
+        {%- if key == "support" %}<span id="support-new" class="chip chip-info">0</span>{% endif %}
+      </a>
+      {%- endfor %}
+    </nav>
+    <p class="mt-3 hidden px-3 lg:block">
+      <span class="chip {{ 'chip-ok' if is_admin else 'chip-info' }}" id="my-role">{{ t("admin.your_role", role=t("role." ~ employee.role)) }}</span>
+    </p>
+  </aside>
+  <div class="min-w-0">
+    {% block admin_content %}{% endblock %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const EMPLOYEE_ID = {{ employee.employee_id }};
+const IS_ADMIN = {{ "true" if is_admin else "false" }};   // only hides buttons: the server checks again (require_admin)
+async function getJson(url, options = {}) {
+  const response = await fetch(url, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : t("pay.check_input"));
+  return data;
+}
+const postJson = (url, body) => getJson(url, { method: "POST", headers: { "Content-Type": "application/json" },
+                                               body: JSON.stringify(body || {}) });
+const when = (ts) => String(ts || "").replace("T", " ").slice(0, 16);
+const emptyRow = (cols, key) => `<tr><td colspan="${cols}" class="empty">${esc(t(key))}</td></tr>`;
+
+// Numbers in the side menu: applications that wait for a decision, new support tickets.
+async function loadBadges() {
+  const r = await getJson("/api/analytics/portfolio").catch(() => null);
+  if (!r) return null;
+  const waiting = document.getElementById("nav-waiting");
+  waiting.textContent = r.applications.pending_review;
+  show(waiting, r.applications.pending_review > 0);
+  document.getElementById("support-new").textContent = r.support.new;
+  return r;
+}
+loadBadges();
+setInterval(loadBadges, 5000);
+</script>
+{% block admin_scripts %}{% endblock %}
+{% endblock %}

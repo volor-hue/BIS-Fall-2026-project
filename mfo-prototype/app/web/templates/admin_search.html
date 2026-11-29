@@ -1,0 +1,132 @@
+{% extends "admin_base.html" %}
+{# /admin/search - clients, applications and loans by name, client ID, IIN, phone, e-mail, № (GET /api/search,
+   the IIN is masked). A click on a client opens the client card (drawer): GET /api/clients/{id} + jobs,
+   documents, applications, loans. Reset biometrics / delete: ADMIN only (the server checks: require_admin). #}
+{% block admin_title %}{{ t("admin.nav_search") }}{% endblock %}
+{% block admin_content %}
+{{ ui.page_header(t("admin.search_title"), t("admin.search_hint")) }}
+
+<form id="search-form" class="card mb-6 flex flex-wrap items-end gap-3" role="search">
+  <div class="min-w-0 flex-1">
+    <label class="label" for="search-q">{{ t("common.search") }}</label>
+    <input id="search-q" class="input" type="search" maxlength="80" autocomplete="off" autofocus
+           placeholder="{{ t('admin.search_placeholder') }}">
+  </div>
+  {{ ui.button(t("common.search"), type="submit") }}
+</form>
+<div id="search-results" aria-live="polite">{{ ui.empty_state(t("admin.type_to_search")) }}</div>
+
+<!-- Client card (drawer) -->
+<div id="client-drawer-backdrop" class="fixed inset-0 z-40 hidden bg-ink/30" onclick="closeDrawer()"></div>
+<aside id="client-drawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+  <div class="mb-4 flex items-start justify-between gap-2">
+    <div class="min-w-0"><p class="text-xs text-muted">{{ t("admin.client_card") }}</p>
+      <h2 id="drawer-title" class="truncate text-xl font-bold"></h2></div>
+    <button type="button" class="btn btn-ghost btn-sm" aria-label="{{ t('common.close') }}" onclick="closeDrawer()">✕</button>
+  </div>
+  <div id="drawer-body"></div>
+</aside>
+{% endblock %}
+
+{% block admin_scripts %}
+<script>
+let lastResult = null;
+function clientActions(c) {
+  const locked = IS_ADMIN ? "" : ` disabled title="${esc(t("admin.admin_only"))}"`;
+  return `<button class="btn btn-secondary btn-sm"${locked} onclick="resetBiometrics(${c.client_id})">${esc(t("admin.reset_bio"))}</button>
+          <button class="btn btn-outline-danger btn-sm"${locked} onclick="deleteClient(${c.client_id})">${esc(t("admin.delete_client"))}</button>`;
+}
+const tableOf = (head, rows, id = "") => `<div class="table-wrap mb-6"><table class="table"${id ? ` id="${id}"` : ""}>
+  <thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+async function runSearch(event) {
+  if (event) event.preventDefault();
+  const q = document.getElementById("search-q").value.trim();
+  const box = document.getElementById("search-results");
+  if (!q) { box.innerHTML = `<p class="py-6 text-center text-sm text-muted">${esc(t("admin.type_to_search"))}</p>`; return; }
+  history.replaceState(null, "", "?q=" + encodeURIComponent(q));
+  try {
+    const r = lastResult = await getJson(`/api/search?q=${encodeURIComponent(q)}`);
+    const none = `<p class="mb-6 text-sm text-muted">${esc(t("admin.nothing_found"))}</p>`;
+    const clients = r.clients.map(c => `<tr data-client="${c.client_id}" class="cursor-pointer hover:bg-accent-soft" onclick="openClient(${c.client_id})">
+        <td class="mono">${c.client_id}</td><td class="font-medium text-accent">${esc(c.full_name)}</td>
+        <td class="mono">${esc(c.iin_masked)}</td><td>${esc(c.phone)}</td><td>${esc(c.email)}</td>
+        <td>${c.has_biometrics ? "✔" : "—"}</td><td>${c.applications} / ${c.loans}</td>
+        <td class="text-xs text-muted">${esc(c.matched_by)}</td>
+        <td class="whitespace-nowrap text-right"><button class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); openClient(${c.client_id})">${esc(t("admin.open_card"))}</button></td></tr>`).join("");
+    const apps = r.applications.map(a => `<tr><td class="mono">${a.application_id}</td><td>${esc(a.full_name)} (#${a.client_id})</td>
+        <td class="mono">${esc(a.iin_masked)}</td><td class="money">${money(a.requested_amount)}</td><td>${esc(a.purpose) || "—"}</td>
+        <td>${statusChip(a.status)}</td><td>${a.loan_id ? "#" + a.loan_id : "—"}</td></tr>`).join("");
+    const loans = r.loans.map(l => `<tr><td class="mono">${l.loan_id}</td><td class="mono">${l.application_id}</td>
+        <td>${esc(l.full_name)} (#${l.client_id})</td><td class="money">${money(l.approved_amount)}</td></tr>`).join("");
+    box.innerHTML = `
+      <h3 class="mb-2 font-bold">${esc(t("admin.clients_found", {n: r.clients.length}))}</h3>
+      ${clients ? tableOf(["ID", t("col.name"), t("col.iin"), t("col.phone"), t("col.email"), t("col.biometrics"),
+                           t("report.applications") + " / " + t("report.loans"), t("admin.matched_by"), ""], clients, "client-results") : none}
+      <h3 class="mb-2 font-bold">${esc(t("admin.apps_found", {n: r.applications.length}))}</h3>
+      ${apps ? tableOf(["#", t("col.client"), t("col.iin"), t("col.amount"), t("col.purpose"), t("col.status"), t("col.loan")], apps) : none}
+      <h3 class="mb-2 font-bold">${esc(t("admin.loans_found", {n: r.loans.length}))}</h3>
+      ${loans ? tableOf([t("col.loan"), t("col.application"), t("col.client"), t("col.amount")], loans) : none}`;
+  } catch (e) {
+    box.innerHTML = `<div class="alert alert-bad">${esc(e.message)}</div>`;
+  }
+}
+document.getElementById("search-form").addEventListener("submit", runSearch);
+let searchTimer = null;
+document.getElementById("search-q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 350); });
+
+// ---- client card ----
+const dl = (pairs) => `<dl class="dl-grid">${pairs.map(([k, v, cls]) => `<div><dt>${esc(t(k))}</dt><dd class="${cls || ""}">${v}</dd></div>`).join("")}</dl>`;
+async function openClient(clientId) {
+  const row = (lastResult?.clients || []).find(c => c.client_id === clientId) || {};
+  const [c, jobs, docs, apps, loans] = await Promise.all([
+    getJson(`/api/clients/${clientId}`), getJson(`/api/clients/${clientId}/employment`).catch(() => []),
+    getJson(`/api/clients/${clientId}/documents`).catch(() => []), getJson(`/api/applications?client_id=${clientId}`).catch(() => []),
+    getJson(`/api/loans?client_id=${clientId}`).catch(() => []),
+  ]).catch(e => { alert(e.message); return []; });
+  if (!c) return;
+  document.getElementById("drawer-title").textContent = c.full_name;
+  const masked = row.iin_masked || (String(c.iin || "").slice(0, 4) + "******" + String(c.iin || "").slice(-2));
+  document.getElementById("drawer-body").innerHTML = `
+    <div class="space-y-5">
+      ${dl([["profile.client_id", c.client_id, "mono"], ["col.iin", esc(masked), "mono"], ["register.birth_date", esc(c.birth_date || "—")],
+            ["register.marital", esc(c.marital_status ? t("marital." + c.marital_status) : "—")], ["col.phone", esc(c.phone || "—")],
+            ["col.email", esc(c.email)], ["register.address", esc(c.address || "—")], ["profile.registered", esc(c.created_at)],
+            ["col.income", money(c.total_monthly_income), "money"],
+            ["col.biometrics", row.has_biometrics === undefined ? "—" : (row.has_biometrics ? `<span class="chip chip-ok">${esc(t("profile.bio_on"))}</span>` : `<span class="chip chip-warn">${esc(t("profile.bio_off"))}</span>`)]])}
+      <div><h3 class="mb-2 text-sm font-bold">${esc(t("register.employment"))}</h3>
+        ${jobs.map(j => `<p class="text-sm">${esc(j.employer_name)}${j.position ? " · " + esc(j.position) : ""} — <span class="money">${money(j.monthly_income)}</span></p>`).join("") || `<p class="text-sm text-muted">—</p>`}
+        <p class="hint">${esc(t("register.passport"))}: ${docs.length ? esc(t("profile.docs_n", {n: docs.length})) : esc(t("profile.no_docs"))}</p></div>
+      <div><h3 class="mb-2 text-sm font-bold">${esc(t("report.applications"))} (${apps.length})</h3>
+        ${apps.map(a => `<div class="mb-1 flex items-center justify-between gap-2 text-sm"><span>#${a.application_id} · <span class="money">${money(a.requested_amount)}</span> · ${esc(t("dash.months", {n: a.term_months}))}</span>${statusChip(a.status)}</div>`).join("") || `<p class="text-sm text-muted">—</p>`}</div>
+      <div><h3 class="mb-2 text-sm font-bold">${esc(t("report.loans"))} (${loans.length})</h3>
+        ${loans.map(l => `<p class="text-sm">#${l.loan_id} · <span class="money">${money(l.approved_amount)}</span> · ${l.paid_count} / ${l.payments_count}</p>`).join("") || `<p class="text-sm text-muted">—</p>`}</div>
+      <div class="border-t border-line pt-4">
+        <h3 class="mb-2 text-sm font-bold">${esc(t("admin.actions"))}</h3>
+        <div class="flex flex-wrap gap-2">${clientActions(c)}</div>
+        ${IS_ADMIN ? "" : `<p class="hint">${esc(t("admin.officer_limits"))}</p>`}
+      </div>
+    </div>`;
+  show(document.getElementById("client-drawer"));
+  show(document.getElementById("client-drawer-backdrop"));
+}
+function closeDrawer() {
+  show(document.getElementById("client-drawer"), false);
+  show(document.getElementById("client-drawer-backdrop"), false);
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+
+async function deleteClient(clientId) {
+  if (!confirm(t("admin.confirm_delete", {id: clientId}))) return;
+  try { await getJson(`/api/clients/${clientId}`, { method: "DELETE" }); closeDrawer(); runSearch(); }
+  catch (e) { alert(e.message); }
+}
+async function resetBiometrics(clientId) {
+  if (!confirm(t("admin.confirm_reset", {id: clientId}))) return;
+  try { await postJson(`/api/clients/${clientId}/reset-biometrics`); alert(t("common.done")); await runSearch(); openClient(clientId); }
+  catch (e) { alert(e.message); }
+}
+
+const startQuery = new URLSearchParams(location.search).get("q");
+if (startQuery) { document.getElementById("search-q").value = startQuery; runSearch(); }
+</script>
+{% endblock %}

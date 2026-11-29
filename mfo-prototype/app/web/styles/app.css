@@ -152,6 +152,35 @@
   .modal-foot { @apply flex justify-end gap-2 border-t border-line px-5 py-4; }
 
   /* ---- small loading spinner ---- */
+  /* Camera progress (_face_camera.html) */
+  .progress { @apply h-2 w-full overflow-hidden rounded-full bg-line; }
+  .progress-bar { @apply h-full w-0 rounded-full bg-accent transition-[width] duration-300; }
+
+  /* Round support button, bottom right of every client page (base.html) */
+  .fab { @apply fixed right-5 bottom-5 z-40 inline-flex size-14 items-center justify-center rounded-full
+                 bg-gold text-ink no-underline shadow-pop ring-4 ring-brand/30 transition hover:bg-gold-strong
+                 hover:no-underline focus-visible:outline-none focus-visible:ring-accent sm:right-8 sm:bottom-8; }
+
+  /* Side navigation of the employee pages (admin_base.html) */
+  .sidenav { @apply flex gap-1 overflow-x-auto lg:flex-col; }
+  .sidenav-link { @apply inline-flex items-center justify-between gap-2 whitespace-nowrap rounded-control px-3 py-2
+                         text-sm font-medium text-muted no-underline hover:bg-accent-soft hover:text-ink hover:no-underline; }
+  .sidenav-link[aria-current="page"] { @apply bg-surface text-accent shadow-card; }
+
+  /* Read-only data: label + value (profile, client card) */
+  .dl-grid { @apply grid gap-x-6 gap-y-3 sm:grid-cols-2; }
+  .dl-grid dt { @apply text-xs text-muted; }
+  .dl-grid dd { @apply mt-0.5 text-sm font-medium text-ink break-words; }
+
+  /* Side panel (client card in /admin/search) */
+  .drawer { @apply fixed inset-y-0 right-0 z-50 w-full max-w-md overflow-y-auto border-l border-line bg-surface p-5 shadow-pop; }
+
+  /* Chat bubbles of a support dialog */
+  .bubble { @apply max-w-[85%] rounded-card px-3 py-2 text-sm whitespace-pre-wrap break-words; }
+  .bubble-me { @apply ml-auto bg-accent-soft; }
+  .bubble-them { @apply mr-auto border border-line bg-bg; }
+  .bubble-meta { @apply mb-1 block text-xs text-muted; }
+
   .spinner { @apply inline-block size-4 animate-spin rounded-full border-2 border-current border-r-transparent align-[-0.125em]; }
 
   .brand-logo { @apply inline-block align-middle; }
