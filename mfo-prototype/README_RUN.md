@@ -14,6 +14,20 @@ python run.py                 # сайт http://127.0.0.1:8001 + Telegram-бот
 - Без токена бота: `python run.py --web-only` (только сайт).
 - Модели для проверки лица (~38 МБ) скачиваются сами в папку `models/` при первом запуске.
 - Подробно про бота: [`README_TELEGRAM.md`](README_TELEGRAM.md), про проверку лица: [`docs/FACE_AUTH_RU.md`](docs/FACE_AUTH_RU.md).
+- Демо-данные для защиты (клиенты, заявки, оплаты, обращения, без лиц): `python seed/seed_demo.py` (см. [`seed/README.md`](seed/README.md)).
+
+## Что нового в End-term (кратко)
+
+| Возможность | Где на сайте | API | Тесты |
+|---|---|---|---|
+| **4 языка интерфейса: RU / KZ / EN / 中文** | переключатель в шапке каждой страницы (`/lang/zh`, запоминается в cookie `lang`) | `GET /api/i18n?lang=zh`; ошибки API переводятся при `?lang=`, cookie или `Accept-Language` | `tests/test_i18n.py` |
+| **Восстановление пароля по лицу** | `/login` → «Забыли пароль?» → `/forgot-password` | `/api/auth/password-reset/start`, `/verify`, `/liveness`, `/complete` | `tests/test_password_reset.py` |
+| **Поддержка (тикеты)** | кабинет клиента → «Написать в поддержку»; без входа — `/support`; сотрудник — `/admin` → «Поддержка» | `/api/support/*` | `tests/test_support.py` |
+| **WeChat Pay (демо)** | окно оплаты платежа → вкладка WeChat Pay (зелёный логотип, одноразовый QR на 10 минут) | `POST /api/repayments/{id}/wechat-qr` | `tests/test_wechat_pay.py` |
+| **Админка: поиск, аналитика, роли** | `/admin`: вкладки «Заявки и займы», «Клиенты и поиск», «Поддержка» + карточки аналитики | `GET /api/clients?q=`, `GET /api/search?q=`, `GET /api/analytics/portfolio`, `POST /api/clients/{id}/reset-biometrics` | `tests/test_admin_search.py` |
+| **Демо-данные** | — | `python seed/seed_demo.py` | `tests/test_seed.py` |
+
+Подробности — в разделе [«End-term: подробно»](#end-term-подробно) ниже.
 
 ## Структура проекта
 
@@ -30,12 +44,17 @@ mfo-prototype/
 │   │   ├── auth.py         # /api/auth/register, /login, /me
 │   │   ├── clients.py      # /api/clients, работа (employment), документы, /api/employees
 │   │   ├── applications.py # /api/applications: подача, проверки, решение сотрудника
-│   │   └── loans.py        # /api/loans, график платежей, оплата платежа
+│   │   ├── loans.py        # /api/loans, график платежей, оплата платежа
+│   │   ├── password_reset.py # /api/auth/password-reset/*: забыли пароль -> лицо -> новый пароль
+│   │   ├── support.py      # /api/support/*: обращения клиентов и гостей, ответы сотрудников
+│   │   ├── admin.py        # /api/search, /api/analytics/portfolio, сброс биометрии (только admin)
+│   │   └── i18n.py         # /api/i18n: все тексты интерфейса одного языка (RU / KK / EN / ZH)
 │   ├── web/                # HTML-страницы (правила для команды: docs/FRONTEND.md, витрина: /styleguide)
-│   │   ├── pages.py        # /, /register, /login, /logout, /dashboard, /admin, /lang/{ru|kk}, /styleguide
+│   │   ├── pages.py        # /, /register, /login, /logout, /dashboard, /admin, /forgot-password, /support,
+│   │   │                   #   /lang/{ru|kk|en|zh}, /styleguide
 │   │   ├── templates.py    # общий Jinja2 для всех страниц: t(), |money
-│   │   ├── i18n.py         # языки: русский (по умолчанию) и казахский
-│   │   ├── locales/        # ru.json, kk.json — тексты интерфейса
+│   │   ├── i18n.py         # языки: русский (по умолчанию), казахский, английский, китайский
+│   │   ├── locales/        # ru.json, kk.json, en.json, zh.json — тексты интерфейса (одинаковые ключи)
 │   │   ├── styles/app.css  # стиль: токены и общие классы (Tailwind)
 │   │   ├── static/         # собранный app.css и общий app.js
 │   │   ├── build_css.py    # сборка CSS:  python -m app.web.build_css
@@ -47,9 +66,15 @@ mfo-prototype/
 │   │   ├── documents.py    # сохранение загруженных документов
 │   │   ├── auth.py         # проверка логина и пароля
 │   │   ├── analytics.py    # отчёт по портфелю (только чтение):  python -m app.services.analytics
+│   │   ├── password_reset.py # правила восстановления пароля: попытки, лимиты, одноразовый токен
+│   │   ├── support.py      # правила обращений: темы, статусы new/in_progress/closed, кто может отвечать
+│   │   ├── notify.py       # (необязательно) уведомление сотрудникам в Telegram о новом обращении
 │   │   └── errors.py       # ошибки бизнес-правил (404/400), их переводит в ответ app/main.py
 │   ├── db/
-│   │   └── database.py     # слой базы данных: ВСЕ SQL-запросы, 8 таблиц по ERD + Telegram
+│   │   ├── database.py     # слой базы данных: ВСЕ SQL-запросы, 8 таблиц по ERD + Telegram
+│   │   ├── search.py       # ОДИН поиск клиентов (ФИО/ID/ИИН/телефон/email) для /admin и для бота /find
+│   │   ├── support.py      # SQL обращений (support_tickets, support_replies)
+│   │   └── password_resets.py # SQL одноразовых сеансов восстановления пароля (только SHA-256)
 │   ├── core/               # общее для всех слоёв
 │   │   ├── config.py       # ВСЕ настройки проекта в одном месте (.env, лимиты, JWT, лицо, бот) + проверка
 │   │   ├── security.py     # пароли (хеш) и JWT (HS256): выдача и проверка токенов
@@ -72,14 +97,15 @@ mfo-prototype/
 │       ├── cards.py        # проверка карты: Луна, тип (Visa/Mastercard/Mir...), срок ММ/ГГ, CVV
 │       ├── storage.py      # таблицы payment_cards, kaspi_qr_sessions, payment_transactions
 │       ├── qr.py           # маленький генератор QR-кода на чистом Python -> SVG (Kaspi QR)
-│       ├── service.py      # чем оплачен платёж: карта / PayPal / Kaspi QR / manual
-│       └── router.py       # /api/payment-methods/cards..., /api/repayments/{id}/kaspi-qr
+│       ├── service.py      # чем оплачен платёж: карта / PayPal / Kaspi QR / WeChat Pay / manual
+│       └── router.py       # /api/payment-methods/cards..., /api/repayments/{id}/kaspi-qr и /wechat-qr
 ├── bot/                    # Telegram-бот клиента, отдельная программа (см. README_TELEGRAM.md)
 │   ├── main.py             # обработчики и long polling:            python -m bot
 │   ├── service.py          # коды привязки, связи, чтение только своих данных
 │   ├── staff.py            # список сотрудников и поиск клиента
 │   ├── texts.py            # русские тексты, экранирование HTML
 │   └── operator_cli.py     # команды оператора:  python -m bot.operator_cli issue --client-id 1
+├── seed/                   # демо-данные: python seed/seed_demo.py (без лиц и фото)
 ├── run.py                  # одна команда: сайт (127.0.0.1:8001) + Telegram-бот
 ├── .env.example            # образец .env: все настройки с пояснениями (скопировать в .env)
 ├── requirements.txt        # библиотеки
@@ -104,6 +130,8 @@ mfo-prototype/
 │   ├── test_face_enroll.py # тесты биометрии при регистрации
 │   ├── test_payments.py    # тесты способов оплаты
 │   ├── test_frontend.py    # тесты фронта: CSS, языки, переводы, безопасный переключатель языка
+│   ├── test_i18n.py, test_password_reset.py, test_support.py, test_wechat_pay.py,
+│   │   test_admin_search.py, test_seed.py   # тесты End-term
 │   ├── face_fakes.py       # выдуманные «лица» для тестов
 │   └── test_telegram.py, test_staff_launcher.py  # тесты бота и run.py
 ├── models/                 # создаётся сама: модели YuNet + SFace (в git не попадает)
@@ -197,9 +225,9 @@ python run.py --web-only   # только сайт
 | Метод | Путь | Таблица | Что делает |
 |-------|------|---------|-----------|
 | POST | `/api/clients` | clients | создать клиента (JSON) |
-| GET | `/api/clients` | clients | список клиентов |
+| GET | `/api/clients` | clients | список клиентов; `?q=` — поиск по ФИО (часть, любой регистр), ID, полному ИИН, телефону, email (ИИН в ответе замаскирован: `9901******56`) |
 | GET | `/api/clients/{client_id}` | clients | один клиент + суммарный доход |
-| DELETE | `/api/clients/{client_id}` | clients | удалить клиента (каскадно удаляет всё связанное) |
+| DELETE | `/api/clients/{client_id}` | clients | удалить клиента (каскадно удаляет всё связанное); **только роль admin** |
 | POST | `/api/clients/{client_id}/employment` | employment | добавить место работы |
 | GET | `/api/clients/{client_id}/employment` | employment | места работы клиента |
 | POST | `/api/clients/{client_id}/documents` | documents | загрузить файл (form-data: `doc_type`, `file`); файл попадает в `uploads/`, в БД пишутся путь и sha256 |
@@ -219,6 +247,21 @@ python run.py --web-only   # только сайт
 | POST | `/api/payment-methods/cards/{card_id}/default` | payment_cards | сделать карту основной |
 | DELETE | `/api/payment-methods/cards/{card_id}` | payment_cards | удалить карту (если она была основной, основной станет следующая) |
 | POST | `/api/repayments/{payment_id}/kaspi-qr` | kaspi_qr_sessions | одноразовый Kaspi QR (SVG) на сумму платежа, живёт 10 минут |
+| POST | `/api/repayments/{payment_id}/wechat-qr` | kaspi_qr_sessions (provider=wechat) | одноразовый WeChat Pay QR (SVG), те же правила; оплата `{"method": "wechat_pay", "qr_ref": "..."}` |
+| POST | `/api/auth/password-reset/start` | password_resets | шаг 1 восстановления пароля: `{identifier}` (email, телефон или ИИН); ответ одинаковый для всех |
+| POST | `/api/auth/password-reset/verify` | password_resets, face_challenges | шаг 2: снимок лица (`reset_id`, `file`); макс. 3 попытки |
+| POST | `/api/auth/password-reset/liveness` | face_challenges, password_resets | шаг 3: повороты головы; успех -> одноразовый `reset_token` (10 минут) |
+| POST | `/api/auth/password-reset/complete` | clients | `{reset_token, new_password, new_password_confirm}`; все старые сеансы клиента завершаются |
+| POST | `/api/support/tickets` | support_tickets | клиент: новое обращение `{topic, subject, message}` |
+| GET | `/api/support/tickets` | support_tickets | клиент — свои; сотрудник — вся очередь (`?status=new`, `in_progress` или `closed`) |
+| GET | `/api/support/tickets/{ticket_id}` | support_tickets, support_replies | обращение с перепиской (владелец или сотрудник) |
+| POST | `/api/support/tickets/{ticket_id}/replies` | support_replies | ответ (ответ сотрудника переводит `new` -> `in_progress`) |
+| POST | `/api/support/tickets/{ticket_id}/status` | support_tickets | сотрудник: смена статуса |
+| POST | `/api/support/public` | support_tickets | БЕЗ входа (не могу войти): `{name, contact, topic, message}`, лимит 5/мин |
+| GET | `/api/search?q=` | clients, loan_applications, loans | сотрудник: один поиск по клиентам, заявкам и займам |
+| GET | `/api/analytics/portfolio` | все | сотрудник: показатели портфеля + клиенты + обращения по статусам |
+| POST | `/api/clients/{client_id}/reset-biometrics` | face_references | **только admin**: сбросить биометрию (клиент пройдёт её заново), пишется в audit.log |
+| GET | `/api/i18n?lang=zh` | — | словарь интерфейса (без входа) |
 | POST | `/api/face/enroll/start` | face_enrollments | «Пройти биометрию» при регистрации: `enroll_id` + случайный порядок поворотов `steps` (вход не нужен) |
 | POST | `/api/face/enroll/finish` | face_enrollments, face_references | кадры «прямо» и поворотов (`enroll_id`, `frames_front`, `frames_right`, `frames_left`); если живой человек — одноразовый `enrollment_token` для регистрации |
 | POST | `/api/face/verify` | face_references, face_challenges | шаг 1: снимок «смотрите прямо» (form-data `file` или `image_base64`) сравнивается с биометрией клиента; при совпадении выдаётся задание `challenge_id` + порядок поворотов `steps` |
@@ -380,13 +423,18 @@ MFO_RATE_LIMIT_AUTH=5/minute;50/hour
 ## Ограничения прототипа (честно)
 
 - JWT нельзя отозвать до истечения срока (нет чёрного списка токенов): после выхода украденный токен живёт до `exp`.
+  Исключение: после восстановления пароля все старые токены клиента перестают работать (`clients.password_changed_at`).
+- Восстановление пароля: ответ на шаге 1 одинаковый для любых данных, а «нет аккаунта» и «нет биометрии» дают
+  один и тот же ответ. Но тот, кто знает чужой email и покажет чужое лицо, поймёт по ответу «не совпало», что
+  биометрия у аккаунта есть (без лица владельца войти всё равно нельзя). Попытки лица ограничены (3 на сеанс, 5 сеансов в час на аккаунт).
+- Причины отказа проверки лица (из `app/face_auth/`) пока только на русском; интерфейс и ошибки API — на 4 языках.
 - Пароли хешируются SHA-256 без соли. В реальной системе нужен bcrypt или argon2.
 - Автопроверки `IIN_FORMAT` и `AGE_18` пока не влияют на решение.
 - Счётчики rate limit хранятся в памяти: сбрасываются при перезапуске, а при нескольких воркерах uvicorn у каждого
   свой счётчик. В реальной системе нужно общее хранилище (Redis). За обратным прокси (nginx) все запросы приходят
   с IP прокси и делят один лимит: нужно настроить доверенный заголовок `X-Forwarded-For`.
 - Ставка одна для всех (24% годовых), просрочки и штрафы не считаются.
-- Оплата — демо: карта, PayPal и Kaspi QR не подключены к настоящим платёжным системам. Номер карты проходит через
+- Оплата — демо: карта, PayPal, Kaspi QR и WeChat Pay не подключены к настоящим платёжным системам. Номер карты проходит через
   наш сервер (только для проверки и сразу забывается); в реальной системе карту вводят в форме банка/эквайера (PCI DSS),
   а сервер получает только токен.
 - Проверка лица защищает от фото на телефоне поворотами головы, но заранее записанное видео с поворотами может пройти (см. `docs/FACE_AUTH_RU.md`).
@@ -420,12 +468,63 @@ curl http://127.0.0.1:8001/api/auth/me -H "Authorization: Bearer <access_token>"
 
 | Кто | Доступ |
 |---|---|
-| без входа | только `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/clients` (регистрация) |
+| без входа | только `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/clients` (регистрация), `/api/auth/password-reset/*`, `POST /api/support/public`, `GET /api/i18n` |
 | клиент | только свои данные: профиль, работа, документы, свои заявки (подача только за себя), свои кредиты, график и оплата своих платежей; списки `/api/applications` и `/api/loans` всегда только свои |
-| сотрудник | всё, включая список клиентов, удаление клиента, `/api/employees`, автопроверки заявки и решение по заявке |
+| сотрудник `credit_officer` | список и поиск клиентов, `/api/employees`, автопроверки и решение по заявке, аналитика, очередь поддержки |
+| сотрудник `admin` | всё, что может credit_officer, **плюс** удаление клиента и сброс биометрии (у credit_officer — 403) |
 
 Решение по заявке записывается на сотрудника **из токена**: поле `employee_id` в теле
 необязательно, а если оно не совпадает с токеном, ответ 403.
 
 Страницы `/dashboard` и `/admin` обращаются к API со своей cookie `access_token`, отдельный заголовок им не нужен.
 В `/docs` нажмите **Authorize**, введите логин и пароль (например `admin` / `admin123`), и все запросы пойдут с токеном.
+
+## End-term: подробно
+
+### Языки интерфейса (RU / KZ / EN / 中文)
+- Основа — система команды из `docs/FRONTEND.md` (Сарван): переключатель в шапке `/lang/ru|kk|en|zh?next=...`
+  ставит cookie `lang` (на год). Без cookie — язык браузера (`Accept-Language`, `kz` = `kk`), иначе русский.
+  У `<html lang>` правильный код (`zh-CN` для китайского).
+- Тексты — `app/web/locales/ru.json`, `kk.json`, `en.json`, `zh.json` (одинаковые ключи, префикс = страница:
+  `support.*`, `fp.*`, `report.*`, `api.*`...). `tests/test_frontend.py` и `tests/test_i18n.py` проверяют, что у КАЖДОГО ключа
+  есть все 4 языка и одинаковые `{подстановки}`.
+- Ошибки API (`detail`) переводятся, только если клиент выбрал язык (`?lang=zh`, cookie `lang` или `Accept-Language`).
+  Без выбора ответ точно как раньше (английский) — программы, бот и старые тесты не ломаются.
+- Новый фронтенд может брать словарь из `GET /api/i18n?lang=zh` (JSON), шаблоны используют `{{ t("ключ") }}`, JS — `t("ключ")`.
+
+### Восстановление пароля по лицу
+1. `/login` → «Забыли пароль?» → `/forgot-password`, ввести email / телефон / ИИН. Ответ одинаковый для всех (не выдаёт, есть ли аккаунт).
+2. Камера: «смотрите прямо» → сравнение с биометрией → повороты головы (как перед заявкой). Максимум 3 попытки на сеанс, сеанс живёт 10 минут.
+3. Успех → одноразовый `reset_token` (10 минут, в базе только SHA-256) → новый пароль два раза.
+4. Пароль меняется, **все старые сеансы (JWT) клиента завершаются**, в `audit.log` события `password_reset_*` (без пароля, токена, email).
+5. Если биометрии нет (или аккаунта нет) — сообщение «обратитесь в поддержку» и ссылка на `/support`.
+
+### Поддержка
+- Клиент: кабинет → «Написать в поддержку» (тема: займ / оплата / вход и биометрия / другое), список своих обращений и переписка.
+- Не может войти: `/support` — форма без входа (имя + email/телефон), лимит 5 обращений в минуту с IP.
+- Сотрудник: `/admin` → вкладка «Поддержка»: фильтр по статусу, ответ, смена статуса `new → in_progress → closed`.
+- Необязательно: уведомление сотрудникам в Telegram (тот же бот, `MFO_TELEGRAM_STAFF_IDS`), только номер и тема; выключить: `MFO_SUPPORT_TELEGRAM_NOTIFY=0`.
+
+### WeChat Pay (демо)
+- В окне оплаты вкладка **WeChat Pay** с зелёным логотипом (inline SVG, без картинок и CDN): одноразовый QR на 10 минут для
+  ОДНОГО платежа и ТОЛЬКО владельца займа; кнопка «Я оплатил» подтверждает. В истории: `WeChat Pay`, в логе `paid_with=wechat_pay`.
+- QR Kaspi нельзя использовать как WeChat и наоборот; для досрочного погашения QR не принимается (карта или PayPal).
+
+### Админка
+- Карточки аналитики сверху (`GET /api/analytics/portfolio`): клиенты, заявки, доля одобрений, выдано, собрано, остаток, просрочка, открытые обращения.
+- Вкладка «Клиенты и поиск»: один запрос ищет клиентов, заявки и займы — по части ФИО (любой регистр, кириллица и казахские
+  буквы, ё = е), ID (`12` или `#12`), полному ИИН (12 цифр; часть ИИН не ищется), телефону в любом формате, email. ИИН в ответе маскируется.
+- Роли: `admin` — всё; `credit_officer` (в демо: `officer` / `officer123`) — без удаления клиентов и сброса биометрии (403, кнопки неактивны).
+- Telegram-бот `/find` использует тот же поиск по ФИО (`app/db/search.py`).
+
+### Демо-данные
+```bash
+python seed/seed_demo.py --reset     # ТОЛЬКО для демо: пересоздать mfo.db
+python run.py --web-only             # сайт без бота; модели лица скачаются при первой проверке лица
+```
+Клиенты входят по email из `seed/demo_data.json` с паролем `demo1234`. Лиц в демо-данных нет: биометрию проходят камерой.
+
+### Рекомендация по структуре (на будущее, не сделано)
+Критерии End-term просят `src/` и `seed/` в корне репозитория. Мы **не переносили** код, чтобы не ломать работу
+команды, которая сейчас переписывает фронтенд. Перенос `mfo-prototype/app` → `src/app` лучше сделать одним отдельным
+коммитом после слияния фронтенда (поправить пути в `run.py`, `pytest.ini`, `tests/conftest.py`, README).

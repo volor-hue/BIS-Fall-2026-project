@@ -40,7 +40,7 @@ app/web/
 ├── templates/base_legacy.html  # СТАРЫЙ макет на Bootstrap — только пока страница не переведена
 ├── templates/components/ui.html  # макросы: button, card, page_header, status, field, alert, empty_state
 ├── templates/styleguide.html     # витрина /styleguide
-├── locales/ru.json, kk.json # тексты интерфейса, одинаковые ключи в обоих файлах
+├── locales/ru.json, kk.json, en.json, zh.json # тексты интерфейса, одинаковые ключи во всех 4 файлах
 ├── i18n.py                  # выбор языка, t()
 └── build_css.py             # сборка CSS
 ```
@@ -67,7 +67,7 @@ python -m app.web.build_css --watch    # пока правите шаблоны 
    `ui.field`, `ui.alert`. В HTML, который строит JS: классы `btn btn-primary`, `card`, `input`,
    `chip chip-ok`, `table-wrap` + `table`, `alert alert-bad`. Не делайте «свою» кнопку.
 3. **Все тексты — через перевод.** В шаблоне `{{ t("admin.approve") }}`, в JS `t("admin.approve")`.
-   Ключ добавляйте **сразу в оба** файла `ru.json` и `kk.json`. Префикс — имя вашей страницы
+   Ключ добавляйте **сразу во все 4** файла `ru.json`, `kk.json`, `en.json`, `zh.json` (End-term: + английский и китайский). Префикс — имя вашей страницы
    (`register.*`, `face.*`), тогда правки разных людей не конфликтуют.
 4. **Статусы — только `ui.status(...)` / `statusChip(...)`.** Цвет статуса задан в одной таблице,
    не красьте статусы руками.
@@ -112,7 +112,7 @@ python -m app.web.build_css --watch    # пока правите шаблоны 
 - [ ] Bootstrap-классы заменены: `btn btn-success` → `btn btn-primary`, `badge bg-…` → `statusChip()`,
       `d-none` → `hidden` (и `classList.toggle("hidden", …)` / `show(el, yes)` в JS),
       `alert alert-danger` → `alert alert-bad`, `form-control` → `input`, `table table-sm` → `table-wrap` + `table`
-- [ ] все тексты в `t()`, ключи в `ru.json` **и** `kk.json`
+- [ ] все тексты в `t()`, ключи во всех 4 файлах `locales/*.json` (ключи `register.*`, `face.*`, `camera.*` уже переведены — берите их)
 - [ ] все `id`, которые использует JS или тесты, на месте
 - [ ] `python -m app.web.build_css`, затем `python -m pytest -q`
 - [ ] страница проверена на ширине телефона (DevTools → 375 px) и на обоих языках
@@ -127,9 +127,11 @@ python -m app.web.build_css --watch    # пока правите шаблоны 
 | Основа фронта (тема, сборка, языки, блоки, витрина, тесты) | готово | Сарван | — | — |
 | Страницы `login.html`, `dashboard.html`, `admin.html` | готово | Сарван | — | — |
 | Регистрация и проверка лица: `register.html`, `face.html`, `_face_camera.html`, `_face_camera_js.html` (камера общая — один человек) | на старом макете | _вписать имя_ | большой | Форма — как в `login.html` (`ui.field`), таблицы и окна — как в `dashboard.html`. Ключи `register.*`, `face.*`. Тесты смотрят на id `face-hint`, `enroll-btn`, `enrollment_token`, `passport_photo` и тексты «Пройти биометрию», «Проверка лица», «Поверните голову», «Начать проверку» — их не менять. |
-| Отчёт по портфелю для сотрудника (страница + API-адрес к `app/services/analytics.py`) | нет | _вписать имя_ | средний | Логика уже есть: `portfolio_report()`. Нужен адрес API только для сотрудника (`require_employee` из `app/api/deps.py`) и страница по образцу `admin.html`. Ключи `report.*`. |
+| Отчёт по портфелю для сотрудника (страница + API-адрес к `app/services/analytics.py`) | готово: `GET /api/analytics/portfolio` (`require_employee`) + карточки `report.*` вверху `admin.html` | Алик (End-term) | средний | Логика уже есть: `portfolio_report()`. Нужен адрес API только для сотрудника (`require_employee` из `app/api/deps.py`) и страница по образцу `admin.html`. Ключи `report.*`. |
 | Страницы ошибок 404 / 403 / 500 | нет | _вписать имя_ | маленький | Один шаблон по образцу `login.html` + обработчик в `app/main.py`; для `/api/*` оставить JSON. Ключи `errors.*`. |
 | Вычитка казахских текстов `locales/kk.json` | черновик | _человек со знанием казахского_ | маленький | Править только значения, не ключи и не `{n}`, `{id}`, `{amount}`. Смотреть результат: переключатель «Қаз» в шапке и `/styleguide`. |
 | Проверка: телефон, браузеры, клавиатура, скриншоты для защиты | в конце | _вписать имя_ | маленький | Когда остальные страницы готовы. DevTools → 375 px, Chrome и Firefox, проход по сайту только клавишей Tab. |
+
+| End-term: EN и 中文, сброс пароля по лицу (`forgot_password.html`), поддержка (`support.html` + разделы в `dashboard.html`/`admin.html`), WeChat Pay, поиск в админке | готово | Алик (End-term) | — | Логика в API (`/api/auth/password-reset/*`, `/api/support/*`, `/api/search`, `/api/i18n`), страницы — тонкий слой по этим правилам. Статусы обращений `new`/`in_progress`/`closed` добавлены в `STATUS_KIND` (`ui.html` и `app.js`). |
 
 Когда все страницы переведены: удалить `base_legacy.html` — Bootstrap уйдёт вместе с ним.

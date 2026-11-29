@@ -1,0 +1,41 @@
+{
+  "_note": "ДЕМО-данные для защиты. Все ФИО, ИИН, телефоны и e-mail вымышлены. Пароль у всех демо-клиентов: demo1234 (только для демо). Биометрии (лиц) здесь НЕТ: её проходят камерой на /face.",
+  "employees": [
+    {"full_name": "Aigerim Credit Officer", "role": "credit_officer", "login": "officer", "password": "officer123"}
+  ],
+  "clients": [
+    {"iin": "950312400123", "full_name": "Нурбек Әлиев", "birth_date": "1995-03-12", "phone": "+7 701 555 12 34",
+     "email": "nurbek.demo@example.kz", "address": "Алматы, ул. Абая 10", "marital_status": "Married",
+     "employer_name": "Kaspi Bank", "position": "Backend developer", "monthly_income": 650000,
+     "applications": [
+       {"requested_amount": 300000, "term_months": 12, "purpose": "ремонт квартиры", "pay_first": 2, "paid_with": ["kaspi_qr", "wechat_pay"]},
+       {"requested_amount": 1200000, "term_months": 24, "purpose": "автомобиль"}
+     ]},
+    {"iin": "880725300456", "full_name": "Алексей Ёлкин", "birth_date": "1988-07-25", "phone": "+7 707 555 00 00",
+     "email": "alexey.demo@example.kz", "address": "Астана, пр. Мангилик Ел 5", "marital_status": "Single",
+     "employer_name": "Air Astana", "position": "Engineer", "monthly_income": 480000,
+     "applications": [
+       {"requested_amount": 150000, "term_months": 6, "purpose": "обучение", "pay_first": 1, "paid_with": ["card"]}
+     ]},
+    {"iin": "010101500789", "full_name": "Li Wei", "birth_date": "2001-01-01", "phone": "+7 778 555 77 88",
+     "email": "liwei.demo@example.kz", "address": "Алматы, ул. Сатпаева 90", "marital_status": "Single",
+     "employer_name": "KBTU", "position": "Teaching assistant", "monthly_income": 220000,
+     "applications": [
+       {"requested_amount": 900000, "term_months": 6, "purpose": "малый бизнес"}
+     ]},
+    {"iin": "920915400321", "full_name": "Айгүл Сейітқали", "birth_date": "1992-09-15", "phone": "+7 702 555 44 33",
+     "email": "aigul.demo@example.kz", "address": "Шымкент, ул. Тауке хана 3", "marital_status": "Divorced",
+     "employer_name": "Halyk Bank", "position": "Analyst", "monthly_income": 390000,
+     "applications": []}
+  ],
+  "tickets": [
+    {"client_email": "nurbek.demo@example.kz", "topic": "payment", "subject": "Оплата через WeChat",
+     "message": "Оплатил через WeChat Pay, хочу убедиться, что платёж засчитан.",
+     "replies": [{"author": "employee", "message": "Платёж засчитан, статус Paid. Спасибо!"}], "status": "closed"},
+    {"client_email": "alexey.demo@example.kz", "topic": "loan", "subject": "Досрочное погашение",
+     "message": "Можно ли погасить кредит досрочно без процентов за будущие месяцы?",
+     "replies": [{"author": "employee", "message": "Да, кнопка «Погасить досрочно» в графике платежей."}]},
+    {"guest_name": "Дана", "guest_contact": "dana.demo@example.kz", "topic": "login_biometrics",
+     "message": "Забыла пароль, а проверка лица не проходит при плохом освещении. Помогите войти."}
+  ]
+}
