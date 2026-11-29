@@ -28,7 +28,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api import admin, applications, auth, clients, i18n as i18n_api, loans, password_reset, support
+from app.api import admin, applications, auth, clients, i18n as i18n_api, loans, password_reset, profile, support
 from app.api.deps import who
 from app.core import config, rate_limit
 from app.core.logs import audit, clean, log, setup_logging
@@ -162,6 +162,7 @@ add_routes(payments_router)        # /api/payment-methods/*, Kaspi QR (app/payme
 add_routes(repayment_rules_router)  # /api/loans/{id}/early-payoff (app/repayment_rules/router.py)
 add_routes(password_reset.router)  # /api/auth/password-reset/* (forgot password by face)
 add_routes(support.router)         # /api/support/* (tickets to the employees)
+add_routes(profile.router)         # /api/me/profile, /api/me/contacts (the client's own profile)
 add_routes(admin.router)           # /api/search, /api/analytics/portfolio, reset biometrics (admin)
 add_routes(i18n_api.router)        # /api/i18n (interface texts RU / KK / EN / ZH for the frontend)
 add_routes(pages.router)           # HTML pages

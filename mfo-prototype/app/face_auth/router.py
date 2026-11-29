@@ -29,7 +29,7 @@ from app.core.config import face as config  # face-check settings: app/core/conf
 from app.core.logs import audit, log
 from app.core.rate_limit import SUBMIT_LIMIT, limiter
 from app.db import database
-from app.face_auth import liveness, service, storage
+from app.face_auth import liveness, reasons, service, storage
 from app.web.templates import templates
 
 JPEG_MAGIC = b"\xff\xd8\xff"
@@ -130,6 +130,7 @@ def create_router():
         audit("face_enroll", request, logging.INFO if result["passed"] else logging.WARNING,
               passed=result["passed"], client_id=client_id,
               turns=",".join(f"{s['direction']}:{s['turn']}" for s in result["steps"]))
+        reasons.annotate(result)   # + reason_code for the 4 languages of the page
         if not result["passed"]:
             storage.drop_enrollment(challenge["id"])
             return result
@@ -173,6 +174,7 @@ def create_router():
         audit("face_verify", request, logging.INFO if result["match"] else logging.WARNING,
               client_id=client_id, match=result["match"], score=result["score"],
               reference=result.get("best_reference"), mirrored=result.get("mirrored"))
+        reasons.annotate(result)
         if not result["match"]:
             return result
         if config.LIVENESS_ENABLED:
@@ -205,6 +207,7 @@ def create_router():
         audit("face_liveness", request, logging.INFO if result["passed"] else logging.WARNING,
               client_id=client_id, passed=result["passed"],
               turns=",".join(f"{s['direction']}:{s['turn']}" for s in result["steps"]))
+        reasons.annotate(result)
         if result["passed"]:
             result.update(issue_token(request, client_id))
         return result

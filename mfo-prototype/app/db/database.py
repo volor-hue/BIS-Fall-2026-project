@@ -74,7 +74,7 @@ SUPPORT_AND_RESET_SCHEMA = """
         client_id     INTEGER,                         -- NULL = guest (public form)
         guest_name    TEXT,
         guest_contact TEXT,
-        topic         TEXT NOT NULL CHECK (topic IN ('loan', 'payment', 'login_biometrics', 'other')),
+        topic         TEXT NOT NULL CHECK (topic IN ('loan', 'payment', 'login_biometrics', 'personal_info', 'other')),
         subject       TEXT NOT NULL,
         message       TEXT NOT NULL,
         status        TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'in_progress', 'closed')),
@@ -250,6 +250,7 @@ def init_db():
 
     # End-term tables (support, password reset). IF NOT EXISTS upgrades an old mfo.db.
     conn.executescript(SUPPORT_AND_RESET_SCHEMA)
+    upgrade_support_topics(conn)
     # New column for an old mfo.db: ALTER TABLE only if it is missing.
     columns = [row["name"] for row in conn.execute("PRAGMA table_info(clients)")]
     if "password_changed_at" not in columns:
@@ -270,6 +271,33 @@ def init_db():
     # commit() saves the changes to the file. Without it, nothing is saved.
     conn.commit()
     conn.close()
+
+
+def upgrade_support_topics(conn):
+    """An old mfo.db: its support_tickets CHECK does not know the topic 'personal_info' yet.
+    SQLite cannot change a CHECK, so the table is rebuilt (the official 12-step way): a new table,
+    copy the rows, drop the old one, rename. Foreign keys are OFF meanwhile, so the replies stay."""
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'support_tickets'").fetchone()
+    if row is None or "personal_info" in row["sql"]:
+        return
+    start = SUPPORT_AND_RESET_SCHEMA.index("CREATE TABLE IF NOT EXISTS support_tickets")
+    end = SUPPORT_AND_RESET_SCHEMA.index(");", start) + 2
+    create_new = SUPPORT_AND_RESET_SCHEMA[start:end].replace("IF NOT EXISTS support_tickets", "support_tickets_new", 1)
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conn.executescript(f"""
+            BEGIN;
+            {create_new}
+            INSERT INTO support_tickets_new SELECT ticket_id, client_id, guest_name, guest_contact, topic, subject,
+                   message, status, employee_id, created_at, updated_at FROM support_tickets;
+            DROP TABLE support_tickets;
+            ALTER TABLE support_tickets_new RENAME TO support_tickets;
+            CREATE INDEX IF NOT EXISTS idx_support_tickets_status ON support_tickets (status, updated_at);
+            COMMIT;
+        """)
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
 
 
 def rows_to_dicts(rows):
@@ -314,6 +342,34 @@ def get_client(client_id):
     row = conn.execute(f"SELECT {CLIENT_COLUMNS} FROM clients WHERE client_id = ?", (client_id,)).fetchone()
     conn.close()
     return dict(row) if row else None
+
+
+def email_owner(email):
+    """client_id that uses this e-mail (the login), or None."""
+    conn = get_connection()
+    row = conn.execute("SELECT client_id FROM clients WHERE email = ?", (email,)).fetchone()
+    conn.close()
+    return row["client_id"] if row else None
+
+
+def update_client_contacts(client_id, phone=None, email=None):
+    """/profile: only the phone and the e-mail may change (the rest goes through support)."""
+    sets, params = [], []
+    if phone is not None:
+        sets.append("phone = ?")
+        params.append(phone)
+    if email is not None:
+        sets.append("email = ?")
+        params.append(email)
+    if not sets:
+        return 0
+    conn = get_connection()
+    try:
+        cursor = conn.execute(f"UPDATE clients SET {', '.join(sets)} WHERE client_id = ?", (*params, client_id))
+        conn.commit()
+        return cursor.rowcount
+    finally:
+        conn.close()
 
 
 def get_client_login(email):

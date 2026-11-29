@@ -2,10 +2,13 @@
 # ------------------------------------------------------------
 # Support tickets (rules: app/services/support.py, SQL: app/db/support.py).
 #   POST /api/support/tickets                    client: new ticket {topic, subject, message}
-#   GET  /api/support/tickets?status=            client: own tickets; employee: the whole queue (filter)
+#   GET  /api/support/tickets?status=&topic=     client: own tickets; employee: the whole queue (filters)
 #   GET  /api/support/tickets/{id}               owner or employee: the ticket with its replies
 #   POST /api/support/tickets/{id}/replies       owner or employee: {message} (employee: new -> in_progress)
 #   POST /api/support/tickets/{id}/status        employee: {status: new | in_progress | closed}
+#   POST /api/support/tickets/{id}/close         owner client: the question is solved -> closed
+#   POST /api/support/tickets/{id}/reopen        owner client: closed -> new (back in the staff queue)
+#   topics: loan, payment, login_biometrics, personal_info (profile data change, see /profile), other
 #   POST /api/support/public                     NO login (cannot log in): {name, contact, topic, message}
 # ------------------------------------------------------------
 import logging
@@ -64,9 +67,9 @@ def api_create_ticket(body: TicketIn, request: Request, user: dict = Depends(req
 
 
 @router.get("/api/support/tickets")
-def api_list_tickets(status: Optional[str] = None, user: dict = Depends(require_user)):
+def api_list_tickets(status: Optional[str] = None, topic: Optional[str] = None, user: dict = Depends(require_user)):
     client_id = None if user["role"] == "employee" else user["uid"]
-    return support.list_tickets(client_id=client_id, status=status)
+    return support.list_tickets(client_id=client_id, status=status, topic=topic)
 
 
 @router.get("/api/support/tickets/{ticket_id}")
@@ -88,6 +91,26 @@ def api_reply(ticket_id: int, body: ReplyIn, request: Request, user: dict = Depe
 def api_set_status(ticket_id: int, body: StatusIn, request: Request, user: dict = Depends(require_employee)):
     result = support.set_status(ticket_id, body.status, user["uid"])
     audit("support_status", request, ticket_id=ticket_id, status=result["status"])
+    return result
+
+
+def _own_ticket(user, ticket_id):
+    if user["role"] != "client":
+        raise HTTPException(403, "Only the client who wrote the ticket can do this; employees use /status")
+    return _ticket_for(user, ticket_id)
+
+
+@router.post("/api/support/tickets/{ticket_id}/close")
+def api_client_close(ticket_id: int, request: Request, user: dict = Depends(require_user)):
+    result = support.client_close(_own_ticket(user, ticket_id))
+    audit("support_status", request, ticket_id=ticket_id, status="closed", author="client")
+    return result
+
+
+@router.post("/api/support/tickets/{ticket_id}/reopen")
+def api_client_reopen(ticket_id: int, request: Request, user: dict = Depends(require_user)):
+    result = support.client_reopen(_own_ticket(user, ticket_id))
+    audit("support_status", request, ticket_id=ticket_id, status="new", author="client")
     return result
 
 

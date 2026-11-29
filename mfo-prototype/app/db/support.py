@@ -35,9 +35,12 @@ def get_ticket(ticket_id):
     return dict(row) if row else None
 
 
-def list_tickets(client_id=None, status=None, limit=200):
-    """client_id: only this client's tickets (None = all, for employees). status: filter or None."""
+def list_tickets(client_id=None, status=None, limit=200, topic=None):
+    """client_id: only this client's tickets (None = all, for employees). status / topic: filter or None."""
     where, params = [], []
+    if topic:
+        where.append("t.topic = ?")
+        params.append(topic)
     if client_id is not None:
         where.append("t.client_id = ?")
         params.append(client_id)
@@ -90,6 +93,16 @@ def set_status(ticket_id, status, employee_id, now):
     conn = get_connection()
     cursor = conn.execute("UPDATE support_tickets SET status = ?, employee_id = ?, updated_at = ? WHERE ticket_id = ?",
                           (status, employee_id, now, ticket_id))
+    conn.commit()
+    conn.close()
+    return cursor.rowcount == 1
+
+
+def set_status_by_client(ticket_id, status, now):
+    """The client closes or reopens their own ticket: the employee who took it stays."""
+    conn = get_connection()
+    cursor = conn.execute("UPDATE support_tickets SET status = ?, updated_at = ? WHERE ticket_id = ?",
+                          (status, now, ticket_id))
     conn.commit()
     conn.close()
     return cursor.rowcount == 1

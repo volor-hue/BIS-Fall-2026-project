@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 from app.core.config import face as face_config
 from app.core.logs import audit, log
 from app.core.rate_limit import AUTH_LIMIT, SUBMIT_LIMIT, limiter
-from app.face_auth import liveness, service as face_service, storage as face_storage
+from app.face_auth import liveness, reasons, service as face_service, storage as face_storage
 from app.face_auth.router import check_image, read_frames
 from app.services import password_reset
 
@@ -92,12 +92,13 @@ def api_reset_verify(request: Request, reset_id: str = Form(..., max_length=100)
         # Unknown account and an account without biometrics get the SAME answer.
         audit("password_reset_face", request, logging.WARNING, client_id=client_id or "-", passed=False,
               reason="no_biometrics")
-        return {"match": False, "no_biometrics": True, "reason": NO_BIOMETRICS}
+        return reasons.annotate({"match": False, "no_biometrics": True, "reason": NO_BIOMETRICS})
 
     result = run_cv(face_service.start_check, face_service.references_from_db(references), live)
     anchor = result.pop("anchor", None)
     audit("password_reset_face", request, logging.INFO if result["match"] else logging.WARNING,
           client_id=client_id, match=result["match"], score=result["score"])
+    reasons.annotate(result)
     if not result["match"]:
         return result
     if not face_config.LIVENESS_ENABLED:
@@ -128,6 +129,7 @@ def api_reset_liveness(request: Request, reset_id: str = Form(..., max_length=10
     result = run_cv(face_service.finish_check, challenge, references, frames)
     audit("password_reset_liveness", request, logging.INFO if result["passed"] else logging.WARNING,
           client_id=client_id, passed=result["passed"])
+    reasons.annotate(result)
     if result["passed"]:
         result.update(_issue(request, reset_id, client_id))
     return result
