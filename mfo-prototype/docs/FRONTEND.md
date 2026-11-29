@@ -51,14 +51,18 @@
 **Шрифты.** Заголовки, суммы и словесный знак — **Manrope** (800 для `TULPAR`), текст — **IBM Plex Sans**,
 ИИН и номера — **IBM Plex Mono**. Все три с казахскими буквами.
 
-**Логотип** (`app/web/static/`):
-- `brand/tulpar-mark.svg` — знак: крылатый конь (бирюзовый корпус, золотые крылья и грива, линии скорости). В шапке — `<img>` 48×48.
-- `brand/tulpar-wordmark.svg` — знак + `TUL` (бирюзовый) `PAR` (золотой). Текст в SVG — шрифт Manrope, если его нет, будет запасной;
-  на сайте словесный знак делаем HTML-ом: `<span class="wordmark"><span class="wordmark-tul">TUL</span><span class="wordmark-par">PAR</span></span>`.
-- `favicon.svg` — знак на белом скруглённом квадрате (подключён в `base.html` и `base_legacy.html`).
-- `brand/tulpar-avatar-512.png` (+ исходник `brand/tulpar-avatar.svg`) — **аватар Telegram-бота**, 512×512, знак в бирюзовом круге,
-  всё важное внутри круга (Telegram обрезает углы). Загрузить: BotFather → `/setuserpic`.
-- `brand/tulpar-logo-raster.jpg` — исходная сгенерированная картинка (для слайдов, не для сайта).
+**Логотип** (`app/web/static/`) — это **оригинальный сгенерированный Tulpar** (крылатый конь с золотыми крыльями и гривой,
+линии скорости, надпись TUL бирюзой + PAR золотом). Все файлы вырезаны из `brand/tulpar-logo-raster.jpg` (исходник, 1024×1024)
+скриптом на Pillow: белый фон → прозрачный, обрезка по краю, палитра 128 цветов.
+- `brand/tulpar-mark.png` — только конь и линии скорости, без надписи и без рамки, прозрачный фон, 512 px по ширине.
+- `brand/tulpar-mark-160.png` — он же, маленький (160 px): шапка `base.html` (`h-12 w-auto`, рядом HTML-надпись
+  `<span class="wordmark"><span class="wordmark-tul">TUL</span><span class="wordmark-par">PAR</span></span>`), плашка на `login.html`, `base_legacy.html`.
+- `brand/tulpar-logo.png` — полный логотип с надписью TULPAR, прозрачный фон (640 px): слайды, README, `/styleguide`.
+- `brand/tulpar-avatar-512.png` — **аватар Telegram-бота**, 512×512, логотип с надписью по центру на белом
+  (всё важное внутри круга: Telegram обрезает углы). Загрузить: BotFather → `/setuserpic`.
+- `favicon-32.png` (вкладка браузера) и `apple-touch-icon.png` (180×180, иконка на телефоне) — конь; подключены в `base.html` и `base_legacy.html`.
+- `brand/tulpar-logo-raster.jpg` — исходная картинка как есть (для слайдов, не для сайта).
+- Знак — картинка, не SVG: перекрашивать его классами нельзя. На тёмном фоне не использовать (вокруг коня белые просветы).
 - Не растягивать, не перекрашивать, не класть знак на бирюзовый или золотой фон; вокруг — поле не меньше ¼ высоты знака.
 
 **Кнопки.**

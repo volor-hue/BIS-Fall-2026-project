@@ -11,6 +11,17 @@
 
 <div class="space-y-10">
   <section>
+    {#- Brand Tulpar: the original logo (PNG), see docs/FRONTEND.md "Бренд: Tulpar" -#}
+    <h2 class="mb-3 text-lg font-bold">{{ t("app.name") }} · {{ t("app.tagline") }}</h2>
+    <div class="flex flex-wrap items-end gap-6 rounded-card border border-line bg-surface p-5">
+      <img src="/static/brand/tulpar-logo.png" alt="Tulpar" width="160" height="159" class="h-40 w-auto">
+      <img src="/static/brand/tulpar-mark.png" alt="Tulpar" width="116" height="96" class="h-24 w-auto">
+      <img src="/static/brand/tulpar-mark-160.png" alt="Tulpar" width="58" height="48" class="h-12 w-auto">
+      <img src="/static/brand/tulpar-avatar-512.png" alt="Tulpar bot" width="96" height="96" class="size-24 rounded-full border border-line">
+    </div>
+  </section>
+
+  <section>
     <h2 class="mb-3 text-lg font-bold">{{ t("sg.colors") }}</h2>
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {% for name, cls in [("brand", "bg-brand"), ("gold", "bg-gold"), ("gold-soft", "bg-gold-soft"),
