@@ -4,8 +4,10 @@
 #
 #   payment_cards        - saved bank cards of a client: holder, brand, last 4 digits, expiry,
 #                          is_default. NEVER the full card number and NEVER the CVV.
-#   kaspi_qr_sessions    - a shown Kaspi QR for one repayment: one-time, expires in a few minutes.
-#                          Only the SHA-256 of its random reference is stored.
+#   kaspi_qr_sessions    - a shown payment QR for one repayment: one-time, expires in a few minutes.
+#                          Only the SHA-256 of its random reference is stored. Column provider:
+#                          'kaspi' (Kaspi QR) or 'wechat' (WeChat Pay, added for the end-term; an old
+#                          mfo.db gets the column automatically, old rows count as 'kaspi').
 #   payment_transactions - which method paid which repayment (card •••• 4242 / PayPal / Kaspi QR).
 #
 # The tables are created on first use (CREATE TABLE IF NOT EXISTS), like face_auth/storage.py,
@@ -35,6 +37,7 @@ CREATE TABLE IF NOT EXISTS kaspi_qr_sessions (
     qr_hash    TEXT NOT NULL UNIQUE,
     payment_id INTEGER NOT NULL,
     client_id  INTEGER NOT NULL,
+    provider   TEXT NOT NULL DEFAULT 'kaspi',  -- kaspi / wechat
     amount     REAL NOT NULL,
     expires_at TEXT NOT NULL,
     used_at    TEXT,
@@ -45,7 +48,7 @@ CREATE TABLE IF NOT EXISTS payment_transactions (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     payment_id    INTEGER NOT NULL,
     client_id     INTEGER NOT NULL,
-    method        TEXT NOT NULL,              -- card / paypal / kaspi_qr / manual
+    method        TEXT NOT NULL,              -- card / paypal / kaspi_qr / wechat_pay / manual
     method_detail TEXT NOT NULL,              -- "Visa •••• 4242", "PayPal a***@mail.com", "Kaspi QR"
     amount        REAL NOT NULL,
     paid_by       TEXT NOT NULL,              -- client / employee
@@ -60,6 +63,11 @@ CARD_FIELDS = "card_id, holder, brand, last4, exp_month, exp_year, is_default, c
 def _connect():
     conn = database.get_connection()
     conn.executescript(SCHEMA)
+    # An mfo.db from before WeChat Pay: add the provider column once.
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(kaspi_qr_sessions)")]
+    if "provider" not in columns:
+        conn.execute("ALTER TABLE kaspi_qr_sessions ADD COLUMN provider TEXT NOT NULL DEFAULT 'kaspi'")
+        conn.commit()
     return conn
 
 
@@ -163,30 +171,33 @@ def delete_card(client_id, card_id):
     return deleted
 
 
-# =============== KASPI QR ===============
+# =============== PAYMENT QR (Kaspi QR, WeChat Pay) ===============
 
-def create_qr_session(payment_id, client_id, amount, minutes):
+def create_qr_session(payment_id, client_id, amount, minutes, provider="kaspi"):
     """Returns a random reference that goes into the QR (only its hash is stored)."""
     ref = secrets.token_urlsafe(12)
     now = datetime.now(timezone.utc)
     conn = _connect()
     conn.execute("DELETE FROM kaspi_qr_sessions WHERE expires_at < ? OR used_at IS NOT NULL", (_utc(now),))
-    conn.execute("""INSERT INTO kaspi_qr_sessions (qr_hash, payment_id, client_id, amount, expires_at, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?)""",
-                 (sha256(ref), payment_id, client_id, amount, _utc(now + timedelta(minutes=minutes)), _utc(now)))
+    conn.execute("""INSERT INTO kaspi_qr_sessions (qr_hash, payment_id, client_id, provider, amount, expires_at,
+                                                   created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                 (sha256(ref), payment_id, client_id, provider, amount, _utc(now + timedelta(minutes=minutes)),
+                  _utc(now)))
     conn.commit()
     conn.close()
     return ref
 
 
-def consume_qr_session(ref, payment_id, client_id):
-    """True only for a fresh, unused QR of THIS repayment and THIS client (one-time)."""
+def consume_qr_session(ref, payment_id, client_id, provider="kaspi"):
+    """True only for a fresh, unused QR of THIS repayment, THIS client and THIS provider (one-time).
+    A Kaspi QR reference cannot be used to confirm a WeChat payment and vice versa."""
     now = _now()
     conn = _connect()
     cursor = conn.execute("""UPDATE kaspi_qr_sessions SET used_at = ?
-                             WHERE qr_hash = ? AND payment_id = ? AND client_id = ?
+                             WHERE qr_hash = ? AND payment_id = ? AND client_id = ? AND provider = ?
                                AND used_at IS NULL AND expires_at > ?""",
-                          (now, sha256(str(ref or "")), payment_id, client_id, now))
+                          (now, sha256(str(ref or "")), payment_id, client_id, provider, now))
     conn.commit()
     ok = cursor.rowcount == 1
     conn.close()

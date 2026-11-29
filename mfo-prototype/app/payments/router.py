@@ -7,9 +7,10 @@
 #   POST   /api/payment-methods/cards/{card_id}/default make this card the default one
 #   DELETE /api/payment-methods/cards/{card_id}         delete a card (the next one becomes default)
 #   POST   /api/repayments/{payment_id}/kaspi-qr        a one-time Kaspi QR (SVG) for this repayment
+#   POST   /api/repayments/{payment_id}/wechat-qr       a one-time WeChat Pay QR (SVG), same rules (demo)
 #
 # Paying itself is in app/api/loans.py + app/services/loans.py: POST /api/repayments/{payment_id}/pay with an optional body
-# {"method": "card"|"paypal"|"kaspi_qr", ...} (see service.py). Only clients have cards.
+# {"method": "card"|"paypal"|"kaspi_qr"|"wechat_pay", ...} (see service.py). Only clients have cards.
 # ------------------------------------------------------------
 import logging
 from typing import Optional
@@ -81,24 +82,37 @@ def create_router():
         audit("card_deleted", request, client_id=client_id, card_id=card_id)
         return storage.list_cards(client_id)
 
-    @router.post("/api/repayments/{payment_id}/kaspi-qr", tags=["payments"])
-    @limiter.limit(SUBMIT_LIMIT)
-    def api_kaspi_qr(payment_id: int, request: Request, user: dict = Depends(require_user)):
+    def payment_qr(payment_id, request, user, provider):
+        """Shared by Kaspi QR and WeChat Pay: one-time QR for one unpaid repayment of THIS client."""
+        name = "Kaspi QR" if provider == "kaspi" else "WeChat Pay"
         payment = database.get_repayment(payment_id)
         if payment is None:
             raise HTTPException(404, "Payment not found")
         client_id = database.get_loan(payment["loan_id"])["client_id"]
         ensure_own_client(user, client_id)
         if user["role"] != "client":
-            raise HTTPException(403, "Kaspi QR is only for the client who owns the loan")
+            raise HTTPException(403, f"{name} is only for the client who owns the loan")
         if payment["status"] == "Paid":
             raise HTTPException(400, "This payment is already paid")
         amount = total_to_pay(payment)        # amount_due + penalty if overdue (repayment_rules)
-        ref = storage.create_qr_session(payment_id, client_id, amount, service.QR_MINUTES)
-        text = service.kaspi_qr_text(payment_id, amount, ref)
-        audit("kaspi_qr_created", request, client_id=client_id, payment_id=payment_id, amount=amount)
+        ref = storage.create_qr_session(payment_id, client_id, amount, service.QR_MINUTES, provider=provider)
+        if provider == "kaspi":
+            text = service.kaspi_qr_text(payment_id, amount, ref)
+        else:
+            text = service.wechat_qr_text(payment_id, amount, ref)
+        audit(f"{provider}_qr_created", request, client_id=client_id, payment_id=payment_id, amount=amount)
         return {"qr_ref": ref, "amount": amount, "qr_text": text, "svg": qr.svg(text),
                 "expires_in": service.QR_MINUTES * 60}
+
+    @router.post("/api/repayments/{payment_id}/kaspi-qr", tags=["payments"])
+    @limiter.limit(SUBMIT_LIMIT)
+    def api_kaspi_qr(payment_id: int, request: Request, user: dict = Depends(require_user)):
+        return payment_qr(payment_id, request, user, "kaspi")
+
+    @router.post("/api/repayments/{payment_id}/wechat-qr", tags=["payments"])
+    @limiter.limit(SUBMIT_LIMIT)
+    def api_wechat_qr(payment_id: int, request: Request, user: dict = Depends(require_user)):
+        return payment_qr(payment_id, request, user, "wechat")
 
     return router
 

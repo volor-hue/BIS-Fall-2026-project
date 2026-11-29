@@ -45,6 +45,8 @@ def create_router():
             raise HTTPException(400, quote["reason"])
         if body and (body.method or "").strip().lower() == "kaspi_qr":
             raise HTTPException(400, "Kaspi QR работает только для одного платежа. Выберите карту или PayPal.")
+        if body and (body.method or "").strip().lower() == "wechat_pay":
+            raise HTTPException(400, "Оплата по QR работает только для одного платежа. Выберите карту или PayPal.")
 
         unpaid_ids = [r["payment_id"] for r in repayments if r["status"] != rules.PAID]
         # The SAME method check as a normal payment (owner, card exists and not expired, PayPal e-mail).
