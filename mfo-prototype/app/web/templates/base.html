@@ -5,7 +5,7 @@
               {% block content %}...{% endblock %}   {% block scripts %}<script>...</script>{% endblock %}
     Rules for the team: docs/FRONTEND.md -#}
 <!DOCTYPE html>
-<html lang="{{ lang() }}">
+<html lang="{{ html_lang() }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -33,6 +33,7 @@
              {% if lang() == code %}aria-current="true"{% endif %}>{{ t("lang." ~ code) }}</a>
           {%- endfor %}
         </div>
+        {% if user_role != "employee" %}<a href="/support" class="btn btn-ghost btn-sm">{{ t("nav.support") }}</a>{% endif %}
         <a href="/docs" class="btn btn-ghost btn-sm">{{ t("nav.api_docs") }}</a>
         {% if user_name %}
         <span class="hidden max-w-48 truncate text-muted sm:inline" title="{{ user_name }}">{{ user_name }}</span>

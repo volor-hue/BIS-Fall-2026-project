@@ -10,9 +10,10 @@ templates = Jinja2Templates(directory=config.TEMPLATES_DIR)
 # The camera template (_face_camera.html) mirrors the preview only if the camera itself does not.
 templates.env.globals["face_camera_mirrored"] = config.face.CAMERA_MIRRORED
 
-# Languages (app/web/i18n.py): {{ t("key") }}, {{ lang() }}, {{ i18n_texts()|tojson }}.
+# Languages (app/web/i18n.py): {{ t("key") }}, {{ lang() }}, {{ html_lang() }}, {{ i18n_texts()|tojson }}.
 templates.env.globals["t"] = i18n.t
 templates.env.globals["lang"] = i18n.current_language
+templates.env.globals["html_lang"] = i18n.html_language
 templates.env.globals["i18n_texts"] = i18n.texts_for_js
 templates.env.globals["languages"] = i18n.LANGUAGES
 # |tojson keeps Cyrillic/Kazakh letters as they are (smaller pages, readable source).

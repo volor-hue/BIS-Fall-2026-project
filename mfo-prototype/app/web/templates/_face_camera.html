@@ -1,4 +1,5 @@
-{# Camera box shared by register.html ("Пройти биометрию") and face.html (check before a loan).
+{# Camera box shared by register.html ("Пройти биометрию"), face.html (check before a loan)
+   and forgot_password.html (Bootstrap + Tailwind class names side by side until the pages move to base.html).
    On top of the video there is a semi-transparent hint (FaceCam.hint(...) in _face_camera_js.html):
    oval "смотрите прямо", arrow + head "поверните направо/налево", a checkmark after each step. #}
 <style>
@@ -43,9 +44,9 @@
     .fh-oval, .fh-arrow, .fh-head, .fh-ok path, .fh-wait circle { animation: none; }
   }
 </style>
-<div id="instruction" class="text-center fw-bold mb-2" role="status" aria-live="polite">{{ first_instruction }}</div>
+<div id="instruction" class="text-center fw-bold font-bold mb-2" role="status" aria-live="polite">{{ first_instruction }}</div>
 <div class="facecam-stage">
-  <video id="video" autoplay playsinline muted class="w-100 bg-dark rounded"></video>
+  <video id="video" autoplay playsinline muted class="w-100 bg-dark bg-ink rounded rounded-card"></video>
   {# aria-hidden: the same instruction is already read out from #instruction above. #}
   <div id="face-hint" data-step="" aria-hidden="true">
     <svg viewBox="0 0 640 480" preserveAspectRatio="xMidYMid meet">
@@ -74,5 +75,5 @@
     <div class="hint-label" id="face-hint-label"></div>
   </div>
 </div>
-<canvas id="canvas" class="d-none"></canvas>
+<canvas id="canvas" class="d-none hidden"></canvas>
 <div class="progress mt-3" style="height: 8px;"><div id="progress" class="progress-bar" style="width: 0%"></div></div>

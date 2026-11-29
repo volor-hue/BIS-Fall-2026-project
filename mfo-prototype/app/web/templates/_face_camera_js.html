@@ -5,10 +5,14 @@
 const FaceCam = (() => {
   const FRAMES_PER_TURN = 8;     // frames recorded during one head turn
   const FRAME_GAP_MS = 250;      // 8 x 250 ms = 2 seconds per turn
-  const TURN_TEXT = { right: "Поверните голову вправо →", left: "← Поверните голову влево" };
+  // Texts: window.I18N of base.html (RU/KK/EN/ZH); the old Bootstrap pages have no I18N -> Russian.
+  const ct = (key, fallback) => (window.I18N || {})[key] ?? fallback;
+  const TURN_TEXT = { right: ct("camera.turn_right", "Поверните голову вправо →"),
+                      left: ct("camera.turn_left", "← Поверните голову влево") };
   // Short labels inside the semi-transparent hint over the video (see _face_camera.html).
-  const HINT_LABEL = { straight: "Смотрите прямо", right: "Направо →", left: "← Налево",
-                       ok: "Готово ✔", wait: "Проверяю..." };
+  const HINT_LABEL = { straight: ct("camera.straight", "Смотрите прямо"), right: ct("camera.hint_right", "Направо →"),
+                       left: ct("camera.hint_left", "← Налево"),
+                       ok: ct("camera.hint_ok", "Готово ✔"), wait: ct("camera.hint_wait", "Проверяю...") };
   const video = document.getElementById("video");
   const canvas = document.getElementById("canvas");
   const instruction = document.getElementById("instruction");
@@ -50,7 +54,7 @@ const FaceCam = (() => {
 
   // "Look straight": `count` frames into form field `field`.
   async function captureStraight(form, field, count) {
-    say("Смотрите прямо в камеру");
+    say(ct("camera.look_straight", "Смотрите прямо в камеру"));
     hint("straight");
     await sleep(1200);
     for (let i = 0; i < count; i++) {
@@ -73,7 +77,7 @@ const FaceCam = (() => {
       }
       await stepDone();
       if (s < steps.length - 1) {
-        say("Смотрите прямо");
+        say(ct("camera.straight", "Смотрите прямо"));
         hint("straight");
         await sleep(600);
       }
@@ -98,11 +102,11 @@ const FaceCam = (() => {
       await captureStraight(form, "frames_front", 3);
       setProgress(0.15);
       await captureTurns(start.steps, form, 0.15, 0.9);
-      say("Проверяю...");
+      say(ct("camera.hint_wait", "Проверяю..."));
       hint("wait");
       const result = await post("/api/face/enroll/finish", form);
       setProgress(result.passed ? 1 : 0);
-      say(result.passed ? "Биометрия пройдена ✔" : "Не получилось");
+      say(result.passed ? ct("camera.enroll_done", "Биометрия пройдена ✔") : ct("camera.failed", "Не получилось"));
       if (result.passed) await stepDone(1000);
       return result;
     } finally {
