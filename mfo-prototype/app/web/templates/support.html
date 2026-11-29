@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "components/ui.html" as ui with context %}
+{% block title %}{{ t("support.public_title") }}{% endblock %}
+{# Public support form for people who cannot log in (POST /api/support/public, rate-limited).
+   Logged-in clients write from the dashboard (/dashboard#support), employees answer in /admin. #}
+{% block content %}
+<div class="mx-auto max-w-md">
+  {{ ui.page_header(t("support.public_title"), t("support.public_intro")) }}
+  <form id="public-ticket" class="card space-y-3">
+    {{ ui.field("pt-name", t("support.name"), required=True, attrs='maxlength="100" autocomplete="name"') }}
+    {{ ui.field("pt-contact", t("support.contact_field"), required=True, attrs='maxlength="120" autocomplete="email"') }}
+    <div>
+      <label class="label" for="pt-topic">{{ t("support.topic") }}</label>
+      <select id="pt-topic" class="input">
+        {%- for topic in ["login_biometrics", "loan", "payment", "other"] %}
+        <option value="{{ topic }}">{{ t("topic." ~ topic) }}</option>
+        {%- endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="label" for="pt-message">{{ t("support.message") }}</label>
+      <textarea id="pt-message" class="input" rows="4" minlength="5" maxlength="2000" required></textarea>
+    </div>
+    {{ ui.button(t("common.send"), type="submit", block=True) }}
+  </form>
+  <div id="pt-result" class="mt-4" aria-live="polite"></div>
+  <p class="mt-4 flex flex-wrap justify-center gap-3 text-sm">
+    <a href="/login">{{ t("fp.back_login") }}</a>
+    <a href="/forgot-password">{{ t("login.forgot") }}</a>
+  </p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById("public-ticket").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const box = document.getElementById("pt-result");
+  const response = await fetch("/api/support/public", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      name: document.getElementById("pt-name").value, contact: document.getElementById("pt-contact").value,
+      topic: document.getElementById("pt-topic").value, message: document.getElementById("pt-message").value,
+    }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    box.innerHTML = `<div class="alert alert-bad">${esc(typeof data.detail === "string" ? data.detail : t("pay.check_input"))}</div>`;
+    return;
+  }
+  event.target.reset();
+  show(event.target, false);
+  box.innerHTML = `<div class="alert alert-ok" id="pt-done">${esc(t("support.public_sent", {id: data.ticket_id}))}</div>`;
+});
+</script>
+{% endblock %}

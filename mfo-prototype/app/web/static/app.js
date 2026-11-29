@@ -28,6 +28,7 @@ const STATUS_KIND = {
   "Paid": "ok", "Approved": "ok", "PASS": "ok",
   "Pending": "warn", "Pending Admin Review": "warn", "MANUAL_REVIEW": "warn",
   "Overdue": "bad", "Rejected": "bad", "FAIL": "bad",
+  "new": "info", "in_progress": "warn", "closed": "ok",
 };
 function statusKind(status) {
   return STATUS_KIND[status] || "neutral";
