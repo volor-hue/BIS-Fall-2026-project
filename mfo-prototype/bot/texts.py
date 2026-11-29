@@ -1,7 +1,11 @@
 # bot/texts.py
-# Russian texts for the client bot. Every value that comes from the database
-# is escaped before it is placed into an HTML message.
+# Russian texts for the client bot of Tulpar ("деньги за минуту"). Every value that comes
+# from the database is escaped before it is placed into an HTML message.
+# Bot avatar for BotFather (/setuserpic): app/web/static/brand/tulpar-avatar-512.png
 from html import escape
+
+BRAND = "Tulpar"
+TAGLINE = "деньги за минуту"
 
 STATUS_RU = {
     "Approved": "одобрена",
@@ -21,7 +25,7 @@ CHECK_RU = {
 }
 
 START_TEXT = (
-    "Здравствуйте. Это бот микрофинансовой организации: здесь видны только "
+    f"Здравствуйте! Это бот {BRAND} — {TAGLINE}. Здесь видны только "
     "ваши заявки и график платежей.\n\n"
     "Привязка делается одноразовым кодом из офиса:\n"
     "/link XXXX-XXXX\n\n"
@@ -32,6 +36,7 @@ START_TEXT = (
 )
 
 HELP_TEXT = (
+    f"<b>{BRAND}</b> · {TAGLINE}\n\n"
     "<b>Команды</b>\n"
     "/link КОД — привязать этот Telegram к своему клиенту\n"
     "/status — мои заявки и статусы\n"

@@ -1,4 +1,4 @@
-# bot - the Telegram bot of the MFO (aiogram 3, long polling). It is a separate program:
+# bot - the Telegram bot of Tulpar, our MFO (aiogram 3, long polling). It is a separate program:
 # it shares only the database layer (app/db/database.py) and the settings (app/core/config.py)
 # with the web app, never the web code.
 #

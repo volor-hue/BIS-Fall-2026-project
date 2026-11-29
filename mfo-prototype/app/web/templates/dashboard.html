@@ -17,8 +17,23 @@
 
     {% call ui.card(t("dash.apply_title")) %}
       <form id="loan-form" class="space-y-4">
-        {{ ui.field("amount", t("dash.amount"), type="number", required=True, attrs='min="1" inputmode="numeric"') }}
-        {{ ui.field("term", t("dash.term"), type="number", required=True, attrs='min="1" max="120" inputmode="numeric"') }}
+        {#- Tulpar mockup: big amount + turquoise slider + term buttons. The slider and the buttons only fill
+            the same #amount / #term fields, so the request to the API does not change. -#}
+        <div>
+          <label class="label" for="amount-range">{{ t("dash.amount_slider") }}</label>
+          <p id="amount-show" class="money-lg text-accent" aria-live="polite">{{ 300000|money }}</p>
+          <input id="amount-range" type="range" class="range mt-2" min="10000" max="3000000" step="10000" value="300000">
+        </div>
+        {{ ui.field("amount", t("dash.amount"), type="number", value="300000", required=True, attrs='min="1" inputmode="numeric"') }}
+        <div>
+          <p class="label" id="term-quick-label">{{ t("dash.term_quick") }}</p>
+          <div class="grid grid-cols-4 gap-2" role="group" aria-labelledby="term-quick-label">
+            {%- for n in [3, 6, 12, 24] %}
+            <button type="button" class="btn btn-secondary btn-sm" data-term="{{ n }}" aria-pressed="{{ 'true' if n == 12 else 'false' }}">{{ t("dash.months", n=n) }}</button>
+            {%- endfor %}
+          </div>
+        </div>
+        {{ ui.field("term", t("dash.term"), type="number", value="12", required=True, attrs='min="1" max="120" inputmode="numeric"') }}
         {{ ui.field("purpose", t("dash.purpose"), placeholder=t("dash.purpose_placeholder")) }}
         {{ ui.button(t("dash.apply_submit"), type="submit", block=True) }}
         <p class="hint">{{ t("dash.apply_next") }}</p>
@@ -479,6 +494,24 @@ payConfirm.addEventListener("click", async () => {
     payConfirm.disabled = false;
   }
 });
+
+// 4b) Loan form helpers (Tulpar look): slider <-> amount field, term buttons -> term field.
+const amountInput = document.getElementById("amount"), amountRange = document.getElementById("amount-range");
+const amountShow = document.getElementById("amount-show"), termInput = document.getElementById("term");
+function syncAmount(value) {
+  amountShow.textContent = value > 0 ? money(value) : "—";
+  const min = Number(amountRange.min), max = Number(amountRange.max);
+  const part = Math.min(Math.max((value - min) / (max - min), 0), 1);
+  amountRange.style.setProperty("--fill", (part * 100).toFixed(1) + "%");   // the turquoise part of the track
+}
+syncAmount(Number(amountInput.value));
+amountRange.addEventListener("input", () => { amountInput.value = amountRange.value; syncAmount(Number(amountRange.value)); });
+amountInput.addEventListener("input", () => { amountRange.value = amountInput.value; syncAmount(Number(amountInput.value)); });
+function markTerm() {
+  document.querySelectorAll("[data-term]").forEach(b => b.setAttribute("aria-pressed", b.dataset.term === termInput.value));
+}
+document.querySelectorAll("[data-term]").forEach(b => b.addEventListener("click", () => { termInput.value = b.dataset.term; markTerm(); }));
+termInput.addEventListener("input", markTerm);
 
 // 5) Save the application and go to the face check first.
 // face.html sends it after a successful match (the server refuses it without a face_token anyway).

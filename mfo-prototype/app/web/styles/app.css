@@ -1,6 +1,7 @@
 /* app/web/styles/app.css
  * ------------------------------------------------------------
- * The ONE source of the site's look ("calm fintech"). Built into app/web/static/app.css:
+ * The ONE source of the site's look: brand Tulpar (turquoise + gold, docs/FRONTEND.md "Бренд: Tulpar").
+ * Built into app/web/static/app.css:
  *     python -m app.web.build_css            (once)
  *     python -m app.web.build_css --watch    (while you edit templates)
  * Rules for the team: docs/FRONTEND.md. Live examples: /styleguide.
@@ -17,20 +18,24 @@
 @source "../static/app.js";
 
 @theme {
-  /* ---- colors ---- */
-  --color-bg: #F5F7F8;          /* page background */
+  /* ---- colors: brand Tulpar ---- */
+  --color-bg: #F6FAFB;          /* page background (almost white, a drop of turquoise) */
   --color-surface: #FFFFFF;     /* cards, tables, inputs */
-  --color-ink: #16202A;         /* main text */
-  --color-muted: #5A6876;       /* secondary text, hints */
-  --color-line: #DDE3E9;        /* borders, dividers */
-  --color-accent: #0F6B5C;      /* the ONE brand color: buttons, links, focus */
-  --color-accent-strong: #0B5246;
-  --color-accent-soft: #E2F1EE;
+  --color-ink: #13243A;         /* main text: navy */
+  --color-muted: #55657A;       /* secondary text, hints */
+  --color-line: #DCE6EC;        /* borders, dividers */
+  --color-brand: #14B8C4;       /* Tulpar turquoise: logo, slider, speed lines (NOT for small text: low contrast) */
+  --color-accent: #087F8A;      /* turquoise for text: links, outline buttons, focus (4.8:1 on white) */
+  --color-accent-strong: #06656E;
+  --color-accent-soft: #E6F7F9;
+  --color-gold: #D4A43A;        /* Tulpar gold: the main call-to-action button (navy text on it) */
+  --color-gold-strong: #BF912C;
+  --color-gold-soft: #FBF3DF;
   /* statuses (meaning, not decoration) */
   --color-ok: #1F8A4C;          /* Paid, Approved, PASS */
   --color-ok-soft: #E4F4EA;
-  --color-warn: #B7791F;        /* Pending, Pending Admin Review, MANUAL_REVIEW */
-  --color-warn-soft: #FBF1DE;
+  --color-warn: #B4530A;        /* Pending, Pending Admin Review, MANUAL_REVIEW (orange, not the brand gold) */
+  --color-warn-soft: #FDF0E4;
   --color-bad: #C0392B;         /* Overdue, Rejected, FAIL, errors */
   --color-bad-soft: #FBE7E4;
   --color-info: #2563A8;        /* neutral notices */
@@ -42,10 +47,10 @@
   --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;  /* IIN, ids, codes */
 
   /* ---- shape ---- */
-  --radius-card: 0.75rem;
   --radius-control: 0.5rem;
-  --shadow-card: 0 1px 2px rgb(22 32 42 / 0.06), 0 1px 1px rgb(22 32 42 / 0.04);
-  --shadow-pop: 0 12px 32px rgb(22 32 42 / 0.18);
+  --radius-card: 1rem;
+  --shadow-card: 0 1px 3px rgb(19 36 58 / 0.06), 0 6px 18px rgb(19 36 58 / 0.05);
+  --shadow-pop: 0 16px 40px rgb(19 36 58 / 0.20);
 }
 
 @layer base {
@@ -65,8 +70,11 @@
   }
   .btn-sm { @apply px-3 py-1.5 text-xs; }
   .btn-block { @apply w-full; }
-  .btn-primary { @apply bg-accent text-white hover:bg-accent-strong; }
-  .btn-secondary { @apply bg-surface text-ink border border-line hover:bg-bg; }
+  /* primary = the gold call to action (navy text: white on gold is unreadable), one per screen */
+  .btn-primary { @apply bg-gold text-ink font-semibold hover:bg-gold-strong; }
+  /* secondary = turquoise outline; aria-pressed="true" = chosen option (loan term buttons) */
+  .btn-secondary { @apply bg-surface text-accent border border-accent/40 hover:bg-accent-soft; }
+  .btn-secondary[aria-pressed="true"] { @apply bg-accent-soft border-accent text-accent-strong font-semibold; }
   .btn-ghost { @apply bg-transparent text-accent hover:bg-accent-soft; }
   .btn-danger { @apply bg-bad text-white hover:opacity-90; }
   .btn-outline-danger { @apply bg-surface text-bad border border-bad/40 hover:bg-bad-soft; }
@@ -118,7 +126,23 @@
   /* ---- tabs (payment methods) ---- */
   .tabs { @apply grid grid-flow-col auto-cols-fr gap-1 rounded-control bg-bg p-1; }
   .tab { @apply inline-flex items-center justify-center gap-1.5 rounded-control px-2 py-2 text-sm font-medium text-muted cursor-pointer; }
-  .tab[aria-selected="true"] { @apply bg-surface text-ink shadow-card; }
+  .tab[aria-selected="true"] { @apply bg-surface text-accent shadow-card; }
+
+  /* ---- range slider (loan amount): turquoise track and thumb ---- */
+  /* --fill (0%..100%) is set by the page JS: the part left of the thumb is turquoise, the thumb is gold */
+  .range { @apply my-3 block h-1.5 w-full cursor-pointer appearance-none rounded-full;
+           background: linear-gradient(to right, var(--color-brand) var(--fill, 10%), var(--color-line) var(--fill, 10%)); }
+  .range::-webkit-slider-thumb { @apply size-5 appearance-none rounded-full border-2 border-white bg-gold shadow-card; }
+  .range::-moz-range-thumb { @apply size-5 rounded-full border-2 border-white bg-gold shadow-card; }
+
+  /* ---- brand: the TUL/PAR wordmark next to the logo, and the decorative speed lines ---- */
+  .wordmark { @apply font-display font-extrabold tracking-wide; }
+  .wordmark-tul { @apply text-brand; }
+  .wordmark-par { @apply text-gold; }
+  /* speed lines: purely decorative stripes at the page sides (aria-hidden, hidden on phones) */
+  .speed-lines { @apply pointer-events-none fixed top-40 hidden w-36 2xl:block; z-index: 0; opacity: .45; }
+  .speed-lines-left { @apply left-0; }
+  .speed-lines-right { @apply right-0; transform: scaleX(-1); }
 
   /* ---- modal: a .modal-backdrop with a .modal-panel inside; show/hide with the "hidden" class ---- */
   .modal-backdrop { @apply fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/40 p-0 sm:p-4; }
