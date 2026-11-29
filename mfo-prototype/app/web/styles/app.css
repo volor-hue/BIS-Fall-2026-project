@@ -1,0 +1,139 @@
+/* app/web/styles/app.css
+ * ------------------------------------------------------------
+ * The ONE source of the site's look ("calm fintech"). Built into app/web/static/app.css:
+ *     python -m app.web.build_css            (once)
+ *     python -m app.web.build_css --watch    (while you edit templates)
+ * Rules for the team: docs/FRONTEND.md. Live examples: /styleguide.
+ *
+ *   1. @theme      design tokens: colors, fonts, radius, shadow. Use ONLY these
+ *                  (bg-accent, text-muted, border-line...), never bg-[#123456].
+ *   2. components  shared classes (btn, card, input, chip, table, alert, modal) for HTML
+ *                  that JavaScript builds; Jinja templates use the macros in components/ui.html.
+ * ------------------------------------------------------------ */
+@import "tailwindcss" source(none);
+
+/* Where Tailwind looks for class names (templates + the shared JS). */
+@source "../templates";
+@source "../static/app.js";
+
+@theme {
+  /* ---- colors ---- */
+  --color-bg: #F5F7F8;          /* page background */
+  --color-surface: #FFFFFF;     /* cards, tables, inputs */
+  --color-ink: #16202A;         /* main text */
+  --color-muted: #5A6876;       /* secondary text, hints */
+  --color-line: #DDE3E9;        /* borders, dividers */
+  --color-accent: #0F6B5C;      /* the ONE brand color: buttons, links, focus */
+  --color-accent-strong: #0B5246;
+  --color-accent-soft: #E2F1EE;
+  /* statuses (meaning, not decoration) */
+  --color-ok: #1F8A4C;          /* Paid, Approved, PASS */
+  --color-ok-soft: #E4F4EA;
+  --color-warn: #B7791F;        /* Pending, Pending Admin Review, MANUAL_REVIEW */
+  --color-warn-soft: #FBF1DE;
+  --color-bad: #C0392B;         /* Overdue, Rejected, FAIL, errors */
+  --color-bad-soft: #FBE7E4;
+  --color-info: #2563A8;        /* neutral notices */
+  --color-info-soft: #E5EEF8;
+
+  /* ---- fonts (all three have Cyrillic + Kazakh letters ә ғ қ ң ө ұ ү һ і) ---- */
+  --font-display: "Manrope", "Segoe UI", system-ui, sans-serif;     /* headings, big amounts */
+  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;  /* all text */
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;  /* IIN, ids, codes */
+
+  /* ---- shape ---- */
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+  --shadow-card: 0 1px 2px rgb(22 32 42 / 0.06), 0 1px 1px rgb(22 32 42 / 0.04);
+  --shadow-pop: 0 12px 32px rgb(22 32 42 / 0.18);
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-bg text-ink font-sans antialiased; }
+  h1, h2, h3, h4 { @apply font-display text-ink; text-wrap: balance; }
+  a { @apply text-accent underline-offset-2 hover:underline; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-accent; }
+}
+
+@layer components {
+  /* ---- buttons:  btn + one of btn-primary / btn-secondary / btn-ghost / btn-danger (+ btn-sm) ---- */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-control px-4 py-2 text-sm font-medium
+           no-underline transition-colors cursor-pointer select-none
+           disabled:opacity-50 disabled:cursor-not-allowed hover:no-underline;
+  }
+  .btn-sm { @apply px-3 py-1.5 text-xs; }
+  .btn-block { @apply w-full; }
+  .btn-primary { @apply bg-accent text-white hover:bg-accent-strong; }
+  .btn-secondary { @apply bg-surface text-ink border border-line hover:bg-bg; }
+  .btn-ghost { @apply bg-transparent text-accent hover:bg-accent-soft; }
+  .btn-danger { @apply bg-bad text-white hover:opacity-90; }
+  .btn-outline-danger { @apply bg-surface text-bad border border-bad/40 hover:bg-bad-soft; }
+
+  /* ---- cards ---- */
+  .card { @apply rounded-card border border-line bg-surface p-5 shadow-card; }
+  .card-title { @apply font-display text-base font-bold mb-3; }
+
+  /* ---- forms ---- */
+  .label { @apply block text-sm font-medium text-ink mb-1; }
+  .input {
+    @apply block w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink
+           placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25;
+  }
+  .input-invalid { @apply border-bad focus:border-bad focus:ring-bad/25; }
+  .hint { @apply mt-1 text-xs text-muted; }
+  .field-error { @apply mt-1 text-xs text-bad; }
+  .check { @apply size-4 accent-accent; }
+
+  /* ---- status chips:  chip + chip-ok / chip-warn / chip-bad / chip-info / chip-neutral ---- */
+  .chip { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap; }
+  .chip::before { content: ""; @apply size-1.5 rounded-full bg-current; }
+  .chip-ok { @apply bg-ok-soft text-ok; }
+  .chip-warn { @apply bg-warn-soft text-warn; }
+  .chip-bad { @apply bg-bad-soft text-bad; }
+  .chip-info { @apply bg-info-soft text-info; }
+  .chip-neutral { @apply bg-bg text-muted; }
+
+  /* ---- tables (wrap in .table-wrap so wide tables scroll on phones) ---- */
+  .table-wrap { @apply overflow-x-auto rounded-card border border-line bg-surface shadow-card; }
+  .table { @apply w-full text-sm; border-collapse: collapse; }
+  .table th { @apply bg-bg px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted; }
+  .table td { @apply border-t border-line px-3 py-2.5 align-middle; }
+  .table tr.row-bad td { @apply bg-bad-soft/60; }
+  .table .empty { @apply py-6 text-center text-muted; }
+
+  /* ---- alerts:  alert + alert-ok / alert-warn / alert-bad / alert-info ---- */
+  .alert { @apply rounded-control border px-4 py-3 text-sm; }
+  .alert-ok { @apply border-ok/30 bg-ok-soft text-ok; }
+  .alert-warn { @apply border-warn/30 bg-warn-soft text-warn; }
+  .alert-bad { @apply border-bad/30 bg-bad-soft text-bad; }
+  .alert-info { @apply border-info/30 bg-info-soft text-info; }
+
+  /* ---- money: amounts line up in columns ---- */
+  .money { @apply tabular-nums whitespace-nowrap; }
+  .money-lg { @apply font-display text-3xl font-bold tabular-nums tracking-tight; }
+  .mono { @apply font-mono text-[0.92em]; }
+
+  /* ---- tabs (payment methods) ---- */
+  .tabs { @apply grid grid-flow-col auto-cols-fr gap-1 rounded-control bg-bg p-1; }
+  .tab { @apply inline-flex items-center justify-center gap-1.5 rounded-control px-2 py-2 text-sm font-medium text-muted cursor-pointer; }
+  .tab[aria-selected="true"] { @apply bg-surface text-ink shadow-card; }
+
+  /* ---- modal: a .modal-backdrop with a .modal-panel inside; show/hide with the "hidden" class ---- */
+  .modal-backdrop { @apply fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/40 p-0 sm:p-4; }
+  .modal-panel { @apply w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-card sm:rounded-card bg-surface shadow-pop; }
+  .modal-head { @apply flex items-center justify-between border-b border-line px-5 py-4; }
+  .modal-body { @apply px-5 py-4; }
+  .modal-foot { @apply flex justify-end gap-2 border-t border-line px-5 py-4; }
+
+  /* ---- small loading spinner ---- */
+  .spinner { @apply inline-block size-4 animate-spin rounded-full border-2 border-current border-r-transparent align-[-0.125em]; }
+
+  .brand-logo { @apply inline-block align-middle; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 1.5s; }
+  * { transition: none !important; }
+}

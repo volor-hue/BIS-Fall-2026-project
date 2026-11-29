@@ -1,75 +1,129 @@
 {% extends "base.html" %}
+{% import "components/ui.html" as ui with context %}
+{% block title %}{{ t("admin.title") }}{% endblock %}
 {% block content %}
-<h2>Employee dashboard</h2>
-<p>All loan applications. Applications over 500 000 KZT wait for your decision.
-   Your decision is saved with your employee_id ({{ employee.employee_id }}).</p>
-<table class="table table-sm table-bordered bg-white">
-  <thead><tr><th>#</th><th>Client</th><th>IIN</th><th>Income</th><th>Amount</th><th>Term</th>
-    <th>Purpose</th><th>Status</th><th>Type</th><th>Reviewed by</th><th>Action</th></tr></thead>
-  <tbody id="apps"></tbody>
-</table>
+{{ ui.page_header(t("admin.title"), t("admin.subtitle", id=employee.employee_id)) }}
 
-<div id="checks-box" class="d-none mb-4">
-  <h5>Automatic checks for application #<span id="checks-app"></span> <small class="text-muted">(table: client_checks)</small></h5>
-  <div id="checks"></div>
+<div id="decision-error" class="mb-4"></div>
+
+<!-- What needs the employee: manual applications (> 500 000 ₸) that wait for a decision. -->
+<section class="mb-8">
+  <div class="mb-2 flex items-baseline justify-between gap-2">
+    <h2 class="text-lg font-bold">{{ t("admin.waiting") }} <span id="waiting-count" class="chip chip-warn ml-1 align-middle">0</span></h2>
+    <span class="text-xs text-muted">{{ t("dash.live") }}</span>
+  </div>
+  <div id="waiting" class="grid gap-3 md:grid-cols-2"></div>
+</section>
+
+<div id="checks-box" class="card mb-8 hidden">
+  <div class="mb-3 flex items-center justify-between gap-2">
+    <h2 class="card-title mb-0">{{ t("admin.checks_title") }} #<span id="checks-app"></span></h2>
+    <button type="button" class="btn btn-ghost btn-sm" aria-label="{{ t('common.close') }}"
+            onclick="show(document.getElementById('checks-box'), false)">✕</button>
+  </div>
+  <div id="checks" class="flex flex-wrap gap-2"></div>
+  <p class="hint mt-3">{{ t("admin.checks_hint") }}</p>
 </div>
 
-<h5>Issued loans</h5>
-<table class="table table-sm table-bordered bg-white">
-  <thead><tr><th>Loan #</th><th>Application #</th><th>Client</th><th>Amount</th><th>Rate</th><th>Issued</th><th>Paid</th></tr></thead>
-  <tbody id="loans"></tbody>
-</table>
+<section class="mb-8">
+  <h2 class="mb-2 text-lg font-bold">{{ t("admin.all_applications") }}</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>#</th><th>{{ t("col.client") }}</th><th>{{ t("col.iin") }}</th><th>{{ t("col.income") }}</th>
+        <th>{{ t("col.amount") }}</th><th>{{ t("col.term") }}</th><th>{{ t("col.purpose") }}</th><th>{{ t("col.status") }}</th>
+        <th>{{ t("col.type") }}</th><th>{{ t("col.reviewed_by") }}</th><th></th></tr></thead>
+      <tbody id="apps"></tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2 class="mb-2 text-lg font-bold">{{ t("admin.loans") }}</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>{{ t("col.loan") }}</th><th>{{ t("col.application") }}</th><th>{{ t("col.client") }}</th>
+        <th>{{ t("col.amount") }}</th><th>{{ t("col.rate") }}</th><th>{{ t("col.issued") }}</th><th>{{ t("col.paid") }}</th></tr></thead>
+      <tbody id="loans"></tbody>
+    </table>
+  </div>
+</section>
 {% endblock %}
 
 {% block scripts %}
 <script>
 const EMPLOYEE_ID = {{ employee.employee_id }};
+const emptyRow = (cols, key) => `<tr><td colspan="${cols}" class="empty">${esc(t(key))}</td></tr>`;
+const isWaiting = (a) => a.approval_type === "Manual" && a.status === "Pending Admin Review";
+
+function decisionButtons(a) {
+  return `<button class="btn btn-primary btn-sm" onclick="decide(${a.application_id}, 'approve')">${esc(t("admin.approve"))}</button>
+          <button class="btn btn-outline-danger btn-sm" onclick="decide(${a.application_id}, 'reject')">${esc(t("admin.reject"))}</button>`;
+}
 
 async function loadApplications() {
   const apps = await (await fetch("/api/applications")).json();
-  let html = "";
-  for (const a of apps) {
-    let actions = `<button class="btn btn-sm btn-outline-secondary" onclick="showChecks(${a.application_id})">Checks</button> `;
-    // Approve/Reject only for Manual applications that are still pending.
-    if (a.approval_type === "Manual" && a.status === "Pending Admin Review") {
-      actions += `<button class="btn btn-sm btn-success" onclick="decide(${a.application_id}, 'approve')">Approve</button>
-                  <button class="btn btn-sm btn-danger" onclick="decide(${a.application_id}, 'reject')">Reject</button>`;
-    }
-    html += `<tr><td>${a.application_id}</td><td>${esc(a.full_name)}</td><td>${esc(a.iin)}</td>
-      <td>${money(a.monthly_income)}</td><td>${money(a.requested_amount)}</td><td>${a.term_months}</td>
-      <td>${esc(a.purpose)}</td><td><span class="badge bg-${badge(a.status)}">${esc(a.status)}</span></td>
-      <td>${esc(a.approval_type)}</td><td>${esc(a.reviewed_by || "-")}</td><td>${actions}</td></tr>`;
-  }
-  document.getElementById("apps").innerHTML = html || '<tr><td colspan="11">No applications yet</td></tr>';
+  const waiting = apps.filter(isWaiting);
+  document.getElementById("waiting-count").textContent = waiting.length;
+  // A card per application that waits: the numbers the decision is based on, and the two buttons.
+  document.getElementById("waiting").innerHTML = waiting.map(a => `
+    <article class="card flex flex-col gap-3">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0"><p class="truncate font-medium">${esc(a.full_name)}</p>
+          <p class="mono text-xs text-muted">${esc(t("col.iin"))} ${esc(a.iin)} · #${a.application_id}</p></div>
+        ${statusChip(a.status)}
+      </div>
+      <dl class="grid grid-cols-3 gap-2 text-sm">
+        <div><dt class="text-xs text-muted">${esc(t("col.amount"))}</dt><dd class="money font-semibold">${money(a.requested_amount)}</dd></div>
+        <div><dt class="text-xs text-muted">${esc(t("col.term"))}</dt><dd>${esc(t("dash.months", {n: a.term_months}))}</dd></div>
+        <div><dt class="text-xs text-muted">${esc(t("col.income"))}</dt><dd class="money">${money(a.monthly_income)}</dd></div>
+      </dl>
+      <div class="flex flex-wrap gap-2">${decisionButtons(a)}
+        <button class="btn btn-ghost btn-sm" onclick="showChecks(${a.application_id})">${esc(t("admin.checks"))}</button></div>
+    </article>`).join("") || `<p class="card text-sm text-muted">${esc(t("admin.nothing_waiting"))}</p>`;
+
+  document.getElementById("apps").innerHTML = apps.map(a => `<tr>
+      <td class="mono">${a.application_id}</td><td>${esc(a.full_name)}</td><td class="mono">${esc(a.iin)}</td>
+      <td class="money">${money(a.monthly_income)}</td><td class="money">${money(a.requested_amount)}</td>
+      <td>${esc(t("dash.months", {n: a.term_months}))}</td><td>${esc(a.purpose) || "—"}</td><td>${statusChip(a.status)}</td>
+      <td>${esc(t("type." + a.approval_type))}</td><td>${esc(a.reviewed_by || "—")}</td>
+      <td class="whitespace-nowrap text-right"><button class="btn btn-ghost btn-sm" onclick="showChecks(${a.application_id})">${esc(t("admin.checks"))}</button>
+        ${isWaiting(a) ? decisionButtons(a) : ""}</td></tr>`
+    ).join("") || emptyRow(11, "dash.no_applications");
 }
 
 async function loadLoans() {
   const loans = await (await fetch("/api/loans")).json();
-  let html = "";
-  for (const l of loans) {
-    html += `<tr><td>${l.loan_id}</td><td>${l.application_id}</td><td>${esc(l.full_name)}</td>
-      <td>${money(l.approved_amount)}</td><td>${l.interest_rate}%</td><td>${l.issue_date}</td>
-      <td>${l.paid_count} / ${l.payments_count}</td></tr>`;
-  }
-  document.getElementById("loans").innerHTML = html || '<tr><td colspan="7">No loans yet</td></tr>';
+  document.getElementById("loans").innerHTML = loans.map(l => `<tr>
+      <td class="mono">${l.loan_id}</td><td class="mono">${l.application_id}</td><td>${esc(l.full_name)}</td>
+      <td class="money">${money(l.approved_amount)}</td><td>${l.interest_rate}%</td><td>${esc(l.issue_date)}</td>
+      <td>${l.paid_count} / ${l.payments_count}</td></tr>`
+    ).join("") || emptyRow(7, "dash.no_loans");
 }
 
 async function showChecks(appId) {
   const checks = await (await fetch(`/api/applications/${appId}/checks`)).json();
   document.getElementById("checks").innerHTML = checks.map(c =>
-    `<span class="badge bg-${badge(c.result_status)} me-2 p-2">${esc(c.check_type)}: ${esc(c.result_status)}</span>`).join("");
+    `<span class="inline-flex items-center gap-2 rounded-control border border-line px-3 py-2 text-sm">
+       ${esc(t("check." + c.check_type))} ${statusChip(c.result_status)}</span>`).join("");
   document.getElementById("checks-app").textContent = appId;
-  document.getElementById("checks-box").classList.remove("d-none");
+  const box = document.getElementById("checks-box");
+  show(box);
+  box.scrollIntoView({behavior: "smooth", block: "nearest"});
 }
 
-// Send the employee's decision, then redraw the tables.
+// Send the employee's decision, then redraw the tables. The server takes the employee from the JWT.
 async function decide(appId, decision) {
+  const errorBox = document.getElementById("decision-error");
+  errorBox.innerHTML = "";
   const response = await fetch(`/api/applications/${appId}/decision`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ employee_id: EMPLOYEE_ID, decision: decision }),
   });
-  if (!response.ok) alert(JSON.stringify((await response.json()).detail));
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    errorBox.innerHTML = `<div class="alert alert-bad" role="alert">${esc(typeof data.detail === "string" ? data.detail : t("admin.decision_failed"))}</div>`;
+  }
   refresh();
 }
 

@@ -1,174 +1,190 @@
 {% extends "base.html" %}
+{% import "components/ui.html" as ui with context %}
+{% block title %}{{ t("dash.title") }}{% endblock %}
 {% block content %}
-<h2>Client dashboard <a href="/face" class="btn btn-outline-primary btn-sm ms-2">Face verification</a></h2>
-<p>IIN: {{ client.iin }} &middot; Total monthly income (all jobs): <b>{{ "{:,.0f}".format(income) }} KZT</b></p>
+{% call ui.page_header(t("dash.title"), t("dash.subtitle", iin=client.iin)) %}
+  {{ ui.button(t("dash.face_check"), kind="secondary", href="/face") }}
+{% endcall %}
 
-<div class="row">
-  <div class="col-lg-4">
-    <div class="card card-body mb-4">
-      <h5>Apply for a loan</h5>
-      <form id="loan-form">
-        <label class="form-label">Amount (KZT)</label>
-        <input id="amount" type="number" min="1" class="form-control mb-2" required>
-        <label class="form-label">Term (months)</label>
-        <input id="term" type="number" min="1" max="120" class="form-control mb-2" required>
-        <label class="form-label">Purpose</label>
-        <input id="purpose" class="form-control mb-3" placeholder="e.g. small business">
-        <button class="btn btn-success w-100">Submit application</button>
-        <small class="text-muted">Next step: a webcam face check against your biometrics from registration.</small>
+<div class="grid gap-6 lg:grid-cols-3">
+  <!-- Left: income + new application -->
+  <div class="space-y-6">
+    <section class="card">
+      <p class="text-sm text-muted">{{ t("dash.income") }}</p>
+      <p class="money-lg mt-1">{{ income|money }}</p>
+      <p class="hint">{{ t("dash.income_hint") }}</p>
+    </section>
+
+    {% call ui.card(t("dash.apply_title")) %}
+      <form id="loan-form" class="space-y-4">
+        {{ ui.field("amount", t("dash.amount"), type="number", required=True, attrs='min="1" inputmode="numeric"') }}
+        {{ ui.field("term", t("dash.term"), type="number", required=True, attrs='min="1" max="120" inputmode="numeric"') }}
+        {{ ui.field("purpose", t("dash.purpose"), placeholder=t("dash.purpose_placeholder")) }}
+        {{ ui.button(t("dash.apply_submit"), type="submit", block=True) }}
+        <p class="hint">{{ t("dash.apply_next") }}</p>
       </form>
-      <div id="message" class="mt-2"></div>
-      <small class="text-muted">Up to 500 000 KZT is decided automatically (40% income rule).
-        More than 500 000 KZT is reviewed by an employee.</small>
-    </div>
+      <div id="message" class="mt-3"></div>
+      <p class="mt-4 border-t border-line pt-3 text-xs text-muted">{{ t("dash.apply_rules") }}</p>
+    {% endcall %}
   </div>
-  <div class="col-lg-8">
-    <h5>My applications <small class="text-muted">(updates every 3 seconds)</small></h5>
-    <table class="table table-sm table-bordered bg-white">
-      <thead><tr><th>#</th><th>Amount</th><th>Term</th><th>Purpose</th><th>Status</th><th>Type</th><th>Reviewed by</th></tr></thead>
-      <tbody id="apps"></tbody>
-    </table>
 
-    <h5 class="mt-4">My loans</h5>
-    <table class="table table-sm table-bordered bg-white">
-      <thead><tr><th>Loan #</th><th>Application #</th><th>Amount</th><th>Rate</th><th>Issued</th><th>Paid</th><th></th></tr></thead>
-      <tbody id="loans"></tbody>
-    </table>
+  <!-- Right: applications, loans, schedule -->
+  <div class="min-w-0 space-y-6 lg:col-span-2">
+    <section>
+      <div class="mb-2 flex items-baseline justify-between gap-2">
+        <h2 class="text-lg font-bold">{{ t("dash.my_applications") }}</h2>
+        <span class="text-xs text-muted">{{ t("dash.live") }}</span>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>#</th><th>{{ t("col.amount") }}</th><th>{{ t("col.term") }}</th><th>{{ t("col.purpose") }}</th>
+            <th>{{ t("col.status") }}</th><th>{{ t("col.type") }}</th><th>{{ t("col.reviewed_by") }}</th></tr></thead>
+          <tbody id="apps"></tbody>
+        </table>
+      </div>
+    </section>
 
-    <div id="schedule-box" class="d-none">
-      <h5>Repayment schedule for loan #<span id="schedule-loan"></span></h5>
-      <table class="table table-sm table-bordered bg-white">
-        <thead><tr><th>#</th><th>Due date</th><th>Amount due</th><th>Status</th><th></th></tr></thead>
-        <tbody id="schedule"></tbody>
-      </table>
-      <!-- Early payoff (repayment_rules/): pay only the remaining principal and close the loan. -->
-      <div id="payoff-box" class="card card-body mb-4"></div>
-    </div>
+    <section>
+      <h2 class="mb-2 text-lg font-bold">{{ t("dash.my_loans") }}</h2>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>{{ t("col.loan") }}</th><th>{{ t("col.application") }}</th><th>{{ t("col.amount") }}</th>
+            <th>{{ t("col.rate") }}</th><th>{{ t("col.issued") }}</th><th>{{ t("col.paid") }}</th><th></th></tr></thead>
+          <tbody id="loans"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="schedule-box" class="hidden space-y-4">
+      <h2 class="text-lg font-bold">{{ t("dash.schedule_title") }} #<span id="schedule-loan"></span></h2>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>#</th><th>{{ t("col.due_date") }}</th><th>{{ t("col.amount_due") }}</th><th>{{ t("col.status") }}</th><th></th></tr></thead>
+          <tbody id="schedule"></tbody>
+        </table>
+      </div>
+      <!-- Early payoff (app/repayment_rules/): pay only the remaining principal and close the loan. -->
+      <div id="payoff-box" class="card"></div>
+    </section>
   </div>
 </div>
 
-<style>
-  .brand-logo { display: inline-block; vertical-align: middle; }
-  .pay-tab { display: flex; align-items: center; justify-content: center; gap: 6px; }
-  .pay-tab.active .brand-logo { filter: drop-shadow(0 0 1px #fff); }
-</style>
 <!-- Payment window: opens on "Pay". Card (saved cards, default first) / PayPal / Kaspi QR. DEMO, no money moves. -->
-<div id="pay-modal" class="modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="pay-title" style="display:none">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title" id="pay-title">Оплата</h5>
-        <button type="button" class="btn-close" aria-label="Закрыть" onclick="closePay()"></button>
+<div id="pay-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pay-title">
+  <div class="modal-panel">
+    <div class="modal-head">
+      <h2 class="text-lg font-bold" id="pay-title">{{ t("pay.title") }}</h2>
+      <button type="button" class="btn btn-ghost btn-sm" aria-label="{{ t('common.close') }}" onclick="closePay()">✕</button>
+    </div>
+    <div class="modal-body space-y-4">
+      <div class="flex items-baseline justify-between rounded-control bg-bg px-4 py-3">
+        <span class="text-sm text-muted">{{ t("pay.amount") }}</span>
+        <b id="pay-amount" class="money font-display text-xl"></b>
       </div>
-      <div class="modal-body">
-        <div class="mb-3">Сумма: <b id="pay-amount"></b></div>
-        <div class="btn-group w-100 mb-3" role="tablist" aria-label="Способ оплаты">
-          <button type="button" class="btn btn-outline-primary pay-tab" data-method="card" role="tab"><span data-logo="cards"></span> Карта</button>
-          <button type="button" class="btn btn-outline-primary pay-tab" data-method="paypal" role="tab"><span data-logo="PayPal"></span><span class="visually-hidden">PayPal</span></button>
-          <button type="button" class="btn btn-outline-primary pay-tab" data-method="kaspi_qr" role="tab"><span data-logo="Kaspi"></span> Kaspi QR</button>
-        </div>
+      <div class="tabs" role="tablist" aria-label="{{ t('pay.method') }}">
+        <button type="button" class="tab" data-method="card" role="tab"><span data-logo="cards"></span> {{ t("pay.card") }}</button>
+        <button type="button" class="tab" data-method="paypal" role="tab"><span data-logo="PayPal"></span><span class="sr-only">PayPal</span></button>
+        <button type="button" class="tab" data-method="kaspi_qr" role="tab"><span data-logo="Kaspi"></span> Kaspi QR</button>
+      </div>
 
-        <!-- CARD -->
-        <div data-panel="card">
-          <div id="card-list" class="list-group mb-2"></div>
-          <button type="button" id="add-card-toggle" class="btn btn-link px-0" onclick="toggleCardForm()">+ Добавить карту</button>
-          <form id="card-form" class="border rounded p-3 d-none" autocomplete="off" novalidate>
-            <label class="form-label mb-1" for="card-holder">Держатель карты</label>
-            <input id="card-holder" class="form-control mb-2" placeholder="IVAN IVANOV" autocomplete="cc-name">
-            <label class="form-label mb-1" for="card-number">Номер карты</label>
-            <div class="input-group mb-2">
-              <input id="card-number" class="form-control" inputmode="numeric" placeholder="0000 0000 0000 0000" autocomplete="cc-number" maxlength="23" aria-describedby="card-brand">
-              <span class="input-group-text bg-white" id="card-brand" style="min-width:64px;justify-content:center" aria-live="polite"></span>
+      <!-- CARD -->
+      <div data-panel="card" class="space-y-2">
+        <div id="card-list" class="space-y-2"></div>
+        <button type="button" id="add-card-toggle" class="btn btn-ghost btn-sm px-0" onclick="toggleCardForm()">+ {{ t("pay.add_card") }}</button>
+        <form id="card-form" class="hidden space-y-3 rounded-control border border-line p-4" autocomplete="off" novalidate>
+          <div>
+            <label class="label" for="card-holder">{{ t("pay.holder") }}</label>
+            <input id="card-holder" class="input" placeholder="IVAN IVANOV" autocomplete="cc-name">
+          </div>
+          <div>
+            <label class="label" for="card-number">{{ t("pay.number") }}</label>
+            <div class="relative">
+              <input id="card-number" class="input pr-16" inputmode="numeric" placeholder="0000 0000 0000 0000"
+                     autocomplete="cc-number" maxlength="23" aria-describedby="card-brand">
+              <span id="card-brand" class="absolute inset-y-0 right-2 flex items-center" aria-live="polite"></span>
             </div>
-            <div class="row g-2">
-              <div class="col"><label class="form-label mb-1" for="card-exp">ММ/ГГ</label>
-                <input id="card-exp" class="form-control" placeholder="08/29" inputmode="numeric" autocomplete="cc-exp" maxlength="5"></div>
-              <div class="col"><label class="form-label mb-1" for="card-cvv">CVV</label>
-                <input id="card-cvv" class="form-control" type="password" inputmode="numeric" maxlength="4" autocomplete="cc-csc"></div>
-            </div>
-            <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="card-default">
-              <label class="form-check-label" for="card-default">Сделать основной картой</label></div>
-            <small class="text-muted d-block mt-1">Сохраняются только последние 4 цифры, тип карты, срок и имя. Полный номер и CVV не хранятся.</small>
-            <button class="btn btn-primary btn-sm mt-2">Сохранить карту</button>
-          </form>
-        </div>
-
-        <!-- PAYPAL (demo) -->
-        <div data-panel="paypal" class="d-none">
-          <label class="form-label" for="paypal-email">E-mail PayPal</label>
-          <input id="paypal-email" type="email" class="form-control" placeholder="you@example.com">
-          <small class="text-muted">Демо: после «Оплатить» имитируется переход в PayPal и возврат.</small>
-        </div>
-
-        <!-- KASPI QR (demo) -->
-        <div data-panel="kaspi_qr" class="d-none text-center">
-          <div class="mb-2" data-logo="KaspiFull" data-h="36"></div>
-          <div id="kaspi-qr" class="d-inline-block border rounded p-2 bg-white" style="width:220px;height:220px"></div>
-          <p class="mt-2 mb-0">Отсканируйте QR в приложении Kaspi.kz и подтвердите оплату.<br>
-            <small class="text-muted">Демо: QR одноразовый, действует 10 минут.</small></p>
-        </div>
-
-        <div id="pay-error" class="mt-3"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="label" for="card-exp">{{ t("pay.expiry") }}</label>
+              <input id="card-exp" class="input" placeholder="08/29" inputmode="numeric" autocomplete="cc-exp" maxlength="5"></div>
+            <div><label class="label" for="card-cvv">CVV</label>
+              <input id="card-cvv" class="input" type="password" inputmode="numeric" maxlength="4" autocomplete="cc-csc"></div>
+          </div>
+          <label class="flex items-center gap-2 text-sm"><input class="check" type="checkbox" id="card-default"> {{ t("pay.make_default") }}</label>
+          <p class="hint">{{ t("pay.card_privacy") }}</p>
+          {{ ui.button(t("pay.save_card"), type="submit", small=True) }}
+        </form>
       </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closePay()">Отмена</button>
-        <button type="button" id="pay-confirm" class="btn btn-success">Оплатить</button>
+
+      <!-- PAYPAL (demo) -->
+      <div data-panel="paypal" class="hidden">
+        <label class="label" for="paypal-email">{{ t("pay.paypal_email") }}</label>
+        <input id="paypal-email" type="email" class="input" placeholder="you@example.com">
+        <p class="hint">{{ t("pay.paypal_demo") }}</p>
       </div>
+
+      <!-- KASPI QR (demo) -->
+      <div data-panel="kaspi_qr" class="hidden text-center">
+        <div class="mb-2" data-logo="KaspiFull" data-h="36"></div>
+        <div id="kaspi-qr" class="mx-auto flex size-56 items-center justify-center rounded-control border border-line bg-surface p-2"></div>
+        <p class="mt-2 text-sm">{{ t("pay.kaspi_scan") }}</p>
+        <p class="hint">{{ t("pay.kaspi_demo") }}</p>
+      </div>
+
+      <div id="pay-error"></div>
+    </div>
+    <div class="modal-foot">
+      {{ ui.button(t("common.cancel"), kind="secondary", attrs='onclick="closePay()"') }}
+      {{ ui.button(t("pay.confirm"), id="pay-confirm") }}
     </div>
   </div>
 </div>
-<div id="pay-backdrop" class="modal-backdrop fade show" style="display:none"></div>
 {% endblock %}
 
 {% block scripts %}
 <script>
 const CLIENT_ID = {{ client.client_id }};  // put into the page by the server
 let openLoanId = null;                       // which schedule is open now
+const emptyRow = (cols, key) => `<tr><td colspan="${cols}" class="empty">${esc(t(key))}</td></tr>`;
 
 // 1) Load my applications and draw the table.
 async function loadApplications() {
   const apps = await (await fetch(`/api/applications?client_id=${CLIENT_ID}`)).json();
-  let html = "";
-  for (const a of apps) {
-    html += `<tr><td>${a.application_id}</td><td>${money(a.requested_amount)}</td><td>${a.term_months}</td>
-      <td>${esc(a.purpose)}</td><td><span class="badge bg-${badge(a.status)}">${esc(a.status)}</span></td>
-      <td>${esc(a.approval_type)}</td><td>${esc(a.reviewed_by || "-")}</td></tr>`;
-  }
-  document.getElementById("apps").innerHTML = html || '<tr><td colspan="7">No applications yet</td></tr>';
+  document.getElementById("apps").innerHTML = apps.map(a => `<tr>
+      <td class="mono">${a.application_id}</td><td class="money">${money(a.requested_amount)}</td>
+      <td>${t("dash.months", {n: a.term_months})}</td><td>${esc(a.purpose) || "—"}</td>
+      <td>${statusChip(a.status)}</td><td>${esc(t("type." + a.approval_type))}</td><td>${esc(a.reviewed_by || "—")}</td></tr>`
+    ).join("") || emptyRow(7, "dash.no_applications");
 }
 
 // 2) Load my loans.
 async function loadLoans() {
   const loans = await (await fetch(`/api/loans?client_id=${CLIENT_ID}`)).json();
-  let html = "";
-  for (const l of loans) {
-    html += `<tr><td>${l.loan_id}</td><td>${l.application_id}</td><td>${money(l.approved_amount)}</td>
-      <td>${l.interest_rate}%</td><td>${l.issue_date}</td><td>${l.paid_count} / ${l.payments_count}</td>
-      <td><button class="btn btn-sm btn-outline-primary" onclick="showSchedule(${l.loan_id})">Schedule</button></td></tr>`;
-  }
-  document.getElementById("loans").innerHTML = html || '<tr><td colspan="7">No loans yet</td></tr>';
+  document.getElementById("loans").innerHTML = loans.map(l => `<tr>
+      <td class="mono">${l.loan_id}</td><td class="mono">${l.application_id}</td><td class="money">${money(l.approved_amount)}</td>
+      <td>${l.interest_rate}%</td><td>${esc(l.issue_date)}</td><td>${l.paid_count} / ${l.payments_count}</td>
+      <td class="text-right"><button class="btn btn-secondary btn-sm" onclick="showSchedule(${l.loan_id})">${esc(t("dash.schedule"))}</button></td></tr>`
+    ).join("") || emptyRow(7, "dash.no_loans");
 }
 
 // 3) Show the repayment schedule of one loan.
 async function showSchedule(loanId) {
   openLoanId = loanId;
   const rows = await (await fetch(`/api/loans/${loanId}/repayments`)).json();
-  let html = "";
-  rows.forEach((p, i) => {
+  document.getElementById("schedule").innerHTML = rows.map((p, i) => {
     // Repayment rules: Overdue = not paid after the due date; it is paid together with the penalty.
     const status = p.display_status || p.status;
     const overdue = status === "Overdue";
     const button = p.status === "Paid" ? "" :
-      `<button class="btn btn-sm ${overdue ? "btn-danger" : "btn-success"}" onclick="pay(${p.payment_id}, ${Number(p.total_to_pay ?? p.amount_due)})">Pay</button>`;
-    const how = p.paid_method ? ` ${logo(logoForPaid(p.paid_method), 16)} <small class="text-muted">${esc(p.paid_method)}</small>` : "";
-    const late = p.days_overdue ? ` <small class="text-danger">${p.days_overdue} дн.</small>` : "";
-    const fine = p.penalty ? `<br><small class="text-danger">+ пеня ${money(p.penalty)}${p.status === "Paid" ? " (оплачена)" : ""}</small>` : "";
-    html += `<tr class="${overdue ? "table-danger" : ""}"><td>${i + 1}</td><td>${p.due_date}</td><td>${money(p.amount_due)}${fine}</td>
-      <td><span class="badge bg-${overdue ? "danger" : badge(status)}">${status}</span>${late}${how}</td><td>${button}</td></tr>`;
-  });
-  document.getElementById("schedule").innerHTML = html;
+      `<button class="btn btn-sm ${overdue ? "btn-danger" : "btn-primary"}" onclick="pay(${p.payment_id}, ${Number(p.total_to_pay ?? p.amount_due)})">${esc(t("dash.pay"))}</button>`;
+    const how = p.paid_method ? `<div class="mt-1 flex items-center gap-1 text-xs text-muted">${logo(logoForPaid(p.paid_method), 16)} ${esc(p.paid_method)}</div>` : "";
+    const late = p.days_overdue ? ` <span class="text-xs text-bad">${esc(t("dash.days_late", {n: p.days_overdue}))}</span>` : "";
+    const fine = p.penalty ? `<div class="text-xs text-bad">+ ${esc(t("dash.penalty"))} ${money(p.penalty)}${p.status === "Paid" ? " " + esc(t("dash.penalty_paid")) : ""}</div>` : "";
+    return `<tr class="${overdue ? "row-bad" : ""}"><td>${i + 1}</td><td>${esc(p.due_date)}</td>
+      <td class="money">${money(p.amount_due)}${fine}</td><td>${statusChip(status)}${late}${how}</td><td class="text-right">${button}</td></tr>`;
+  }).join("");
   document.getElementById("schedule-loan").textContent = loanId;
-  document.getElementById("schedule-box").classList.remove("d-none");
+  show(document.getElementById("schedule-box"));
   loadPayoff(loanId);
 }
 
@@ -176,14 +192,14 @@ async function showSchedule(loanId) {
 async function loadPayoff(loanId) {
   const box = document.getElementById("payoff-box");
   const q = await (await fetch(`/api/loans/${loanId}/early-payoff`)).json();
-  if (!q.unpaid_payments) { box.innerHTML = '<span class="text-success">Кредит полностью погашен ✔</span>'; return; }
+  if (!q.unpaid_payments) { box.innerHTML = `<p class="text-sm font-medium text-ok">${esc(t("dash.loan_closed"))} ✔</p>`; return; }
   const button = q.allowed
-    ? `<button class="btn btn-outline-success btn-sm mt-2" onclick="pay(null, ${q.payoff_amount}, ${loanId})">Погасить досрочно: ${money(q.payoff_amount)}</button>`
-    : `<div class="text-danger small mt-2">${esc(q.reason)}</div>`;
-  box.innerHTML = `<h6 class="mb-1">Досрочное погашение</h6>
-    <small class="text-muted">По графику осталось ${money(q.scheduled_left)} (${q.unpaid_payments} платежей).
-    Досрочно платите только остаток основного долга, без процентов за будущие месяцы.
-    ${q.allowed ? `Экономия: <b>${money(q.saving)}</b>.` : ""}</small>${button}`;
+    ? `<button class="btn btn-secondary mt-3" onclick="pay(null, ${q.payoff_amount}, ${loanId})">${esc(t("dash.payoff_button"))}: ${money(q.payoff_amount)}</button>`
+    : `<p class="mt-3 text-sm text-bad">${esc(q.reason)}</p>`;
+  box.innerHTML = `<h3 class="card-title mb-1">${esc(t("dash.payoff_title"))}</h3>
+    <p class="text-sm text-muted">${esc(t("dash.payoff_left", {amount: money(q.scheduled_left), n: q.unpaid_payments}))}
+    ${esc(t("dash.payoff_explain"))}
+    ${q.allowed ? `${esc(t("dash.payoff_saving"))}: <b class="money text-ink">${money(q.saving)}</b>.` : ""}</p>${button}`;
 }
 
 // ---- brand logos: simplified marks in official colours, inline SVG (no CDN, no image files) ----
@@ -209,7 +225,7 @@ function logo(kind, height = 20) {
   return `<span class="brand-logo" role="img" aria-label="${esc(kind.replace("Full", ""))}" style="width:${width}px;height:${height}px">`
     + svg.replace("<svg ", `<svg width="${width}" height="${height}" `) + "</span>";
 }
-// Same IIN ranges as payments/cards.py brand_of(): live logo while the card number is typed.
+// Same IIN ranges as app/payments/cards.py brand_of(): live logo while the card number is typed.
 function brandOf(digits) {
   if (!digits) return null;
   if (digits.startsWith("4")) return "Visa";
@@ -223,7 +239,7 @@ function brandOf(digits) {
 }
 // "Visa •••• 4242" / "PayPal a***@x" / "Kaspi QR" / "Manual ..." -> logo name.
 function logoForPaid(text) {
-  const t = String(text || "").replace(/^Досрочно: /, "");   // early payoff (repayment_rules/)
+  const t = String(text || "").replace(/^Досрочно: /, "");   // early payoff (app/repayment_rules/)
   if (t.startsWith("PayPal")) return "PayPal";
   if (t.startsWith("Kaspi")) return "Kaspi";
   if (t.startsWith("Manual")) return "Manual";
@@ -235,13 +251,13 @@ document.querySelectorAll("[data-logo]").forEach(el => el.innerHTML = logo(el.da
 // 4) "Pay" opens the payment window: choose card / PayPal / Kaspi QR, then the server marks it Paid.
 //    The default card is preselected. Everything is a DEMO (no real bank, PayPal or Kaspi call).
 const payModal = document.getElementById("pay-modal");
-const payBackdrop = document.getElementById("pay-backdrop");
 const payError = document.getElementById("pay-error");
 const payConfirm = document.getElementById("pay-confirm");
 let payState = { paymentId: null, amount: 0, method: "card", cards: [], cardId: null, qrRef: null };
 
-const payShow = (cls, html) => payError.innerHTML = html ? `<div class="alert alert-${cls} mb-0">${html}</div>` : "";
-const apiDetail = (data) => typeof data.detail === "string" ? data.detail : "Проверьте введённые данные";
+// kind: ok | warn | bad | info (the alert classes of app.css)
+const payShow = (kind, html) => payError.innerHTML = html ? `<div class="alert alert-${kind}">${html}</div>` : "";
+const apiDetail = (data) => typeof data.detail === "string" ? data.detail : t("pay.check_input");
 async function api(url, options = {}) {
   const response = await fetch(url, options);
   const data = await response.json().catch(() => ({}));
@@ -251,18 +267,17 @@ async function api(url, options = {}) {
 const jsonPost = (body) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 async function pay(paymentId, amount, payoffLoanId = null) {
-  // payoffLoanId = early payoff of the whole loan (repayment_rules/). Kaspi QR is only for one payment.
+  // payoffLoanId = early payoff of the whole loan (app/repayment_rules/). Kaspi QR is only for one payment.
   payState = { paymentId, amount, method: "card", cards: [], cardId: null, qrRef: null, payoffLoanId };
-  payModal.querySelector("[data-method=kaspi_qr]").classList.toggle("d-none", !!payoffLoanId);
+  show(payModal.querySelector("[data-method=kaspi_qr]"), !payoffLoanId);
   document.getElementById("pay-title").textContent =
-    payoffLoanId ? `Досрочное погашение кредита #${payoffLoanId}` : `Оплата платежа #${paymentId}`;
+    payoffLoanId ? t("pay.title_payoff", {id: payoffLoanId}) : t("pay.title_payment", {id: paymentId});
   document.getElementById("pay-amount").textContent = money(amount);
   document.getElementById("kaspi-qr").innerHTML = "";
-  document.getElementById("card-list").innerHTML = '<div class="spinner-border spinner-border-sm" role="status"></div>';
+  document.getElementById("card-list").innerHTML = '<span class="spinner text-accent" role="status"></span>';
   toggleCardForm(false);
   payShow();
-  payModal.style.display = "block";
-  payBackdrop.style.display = "block";
+  show(payModal);
   await loadCards();
   // Default card -> card tab with it selected. No cards -> card tab with the "add card" form open.
   selectMethod("card");
@@ -271,19 +286,16 @@ async function pay(paymentId, amount, payoffLoanId = null) {
 }
 
 function closePay() {
-  payModal.style.display = "none";
-  payBackdrop.style.display = "none";
+  show(payModal, false);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && payModal.style.display === "block") closePay(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !payModal.classList.contains("hidden")) closePay(); });
+payModal.addEventListener("click", (e) => { if (e.target === payModal) closePay(); });   // click outside the window
 
 function selectMethod(method) {
   payState.method = method;
-  payModal.querySelectorAll("[data-method]").forEach(b => {
-    b.classList.toggle("active", b.dataset.method === method);
-    b.setAttribute("aria-selected", b.dataset.method === method);
-  });
-  payModal.querySelectorAll("[data-panel]").forEach(p => p.classList.toggle("d-none", p.dataset.panel !== method));
-  payConfirm.textContent = method === "kaspi_qr" ? "Я оплатил" : "Оплатить";
+  payModal.querySelectorAll("[data-method]").forEach(b => b.setAttribute("aria-selected", b.dataset.method === method));
+  payModal.querySelectorAll("[data-panel]").forEach(p => show(p, p.dataset.panel === method));
+  payConfirm.textContent = method === "kaspi_qr" ? t("pay.i_paid") : t("pay.confirm");
   payShow();
   if (method === "kaspi_qr" && !payState.qrRef) showKaspiQr();
 }
@@ -305,15 +317,15 @@ async function loadCards() {
 function drawCards() {
   const list = document.getElementById("card-list");
   list.innerHTML = payState.cards.map(c => `
-    <label class="list-group-item d-flex align-items-center gap-2">
-      <input class="form-check-input m-0" type="radio" name="pay-card" value="${c.card_id}" ${c.card_id === payState.cardId ? "checked" : ""}
+    <label class="flex items-center gap-3 rounded-control border border-line px-3 py-2 has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+      <input class="check" type="radio" name="pay-card" value="${c.card_id}" ${c.card_id === payState.cardId ? "checked" : ""}
              onchange="payState.cardId = ${c.card_id}">
       ${logo(c.brand, 24)}
-      <span class="flex-grow-1"><b>${esc(c.title)}</b> <small class="text-muted">${esc(c.expiry)} · ${esc(c.holder)}</small>
-        ${c.is_default ? '<span class="badge bg-primary ms-1">основная</span>' : ""}</span>
-      ${c.is_default ? "" : `<button type="button" class="btn btn-sm btn-outline-secondary" onclick="setDefaultCard(${c.card_id})">Сделать основной</button>`}
-      <button type="button" class="btn btn-sm btn-outline-danger" aria-label="Удалить карту" onclick="deleteCard(${c.card_id})">✕</button>
-    </label>`).join("") || '<div class="text-muted small">Нет сохранённых карт</div>';
+      <span class="min-w-0 flex-1"><b>${esc(c.title)}</b> <span class="text-xs text-muted">${esc(c.expiry)} · ${esc(c.holder)}</span>
+        ${c.is_default ? `<span class="chip chip-info ml-1">${esc(t("pay.default"))}</span>` : ""}</span>
+      ${c.is_default ? "" : `<button type="button" class="btn btn-ghost btn-sm" onclick="setDefaultCard(${c.card_id})">${esc(t("pay.make_default_short"))}</button>`}
+      <button type="button" class="btn btn-outline-danger btn-sm" aria-label="${esc(t("pay.delete_card"))}" onclick="deleteCard(${c.card_id})">✕</button>
+    </label>`).join("") || `<p class="text-sm text-muted">${esc(t("pay.no_cards"))}</p>`;
 }
 
 async function setDefaultCard(cardId) {
@@ -323,14 +335,14 @@ async function setDefaultCard(cardId) {
 }
 
 async function deleteCard(cardId) {
-  if (!confirm("Удалить эту карту?")) return;
+  if (!confirm(t("pay.delete_confirm"))) return;
   await api(`/api/payment-methods/cards/${cardId}`, { method: "DELETE" });
   await loadCards();
 }
 
 function toggleCardForm(open) {
   const form = document.getElementById("card-form");
-  form.classList.toggle("d-none", open === undefined ? !form.classList.contains("d-none") : !open);
+  show(form, open === undefined ? form.classList.contains("hidden") : open);
 }
 
 // Luhn on the page too (the server checks again): faster feedback for a typo.
@@ -344,7 +356,7 @@ document.getElementById("card-number").addEventListener("input", (e) => {
   e.target.value = digits.replace(/(.{4})/g, "$1 ").trim();
   const brand = brandOf(digits);
   document.getElementById("card-brand").innerHTML = brand ? logo(brand, 22) : "";
-  e.target.classList.toggle("is-invalid", digits.length >= 12 && !luhn(digits));
+  e.target.classList.toggle("input-invalid", digits.length >= 12 && !luhn(digits));
 });
 document.getElementById("card-exp").addEventListener("input", (e) => {
   const d = e.target.value.replace(/\D/g, "").slice(0, 4);
@@ -353,7 +365,7 @@ document.getElementById("card-exp").addEventListener("input", (e) => {
 document.getElementById("card-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const number = document.getElementById("card-number").value.replace(/\D/g, "");
-  if (!luhn(number)) return payShow("warning", "Неверный номер карты");
+  if (!luhn(number)) return payShow("warn", esc(t("pay.bad_number")));
   try {
     const saved = await api("/api/payment-methods/cards", jsonPost({
       holder: document.getElementById("card-holder").value,
@@ -367,9 +379,9 @@ document.getElementById("card-form").addEventListener("submit", async (event) =>
     toggleCardForm(false);
     payState.cardId = saved.card_id;
     await loadCards();
-    payShow("success", `Карта ${esc(saved.title)} сохранена`);
+    payShow("ok", esc(t("pay.card_saved", {title: saved.title})));
   } catch (e) {
-    payShow("danger", esc(e.message));
+    payShow("bad", esc(e.message));
   } finally {
     document.getElementById("card-cvv").value = "";   // the CVV never stays on the page
   }
@@ -378,16 +390,16 @@ document.getElementById("card-form").addEventListener("submit", async (event) =>
 // ---- Kaspi QR ----
 async function showKaspiQr() {
   const box = document.getElementById("kaspi-qr");
-  box.innerHTML = '<div class="spinner-border mt-5" role="status"></div>';
+  box.innerHTML = '<span class="spinner size-8 text-accent" role="status"></span>';
   try {
     const data = await api(`/api/repayments/${payState.paymentId}/kaspi-qr`, { method: "POST" });
     payState.qrRef = data.qr_ref;
-    box.innerHTML = data.svg;                         // SVG generated by our server (payments/qr.py)
+    box.innerHTML = data.svg;                         // SVG generated by our server (app/payments/qr.py)
     const svg = box.querySelector("svg");
     svg.setAttribute("width", "100%"); svg.setAttribute("height", "100%");
   } catch (e) {
     box.innerHTML = "";
-    payShow("danger", esc(e.message));
+    payShow("bad", esc(e.message));
   }
 }
 
@@ -395,30 +407,30 @@ async function showKaspiQr() {
 payConfirm.addEventListener("click", async () => {
   const body = { method: payState.method };
   if (payState.method === "card") {
-    if (!payState.cardId) return payShow("warning", "Добавьте карту или выберите другой способ");
+    if (!payState.cardId) return payShow("warn", esc(t("pay.need_card")));
     body.card_id = payState.cardId;
   } else if (payState.method === "paypal") {
     body.paypal_email = document.getElementById("paypal-email").value.trim();
-    if (!/^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(body.paypal_email)) return payShow("warning", "Введите e-mail PayPal");
+    if (!/^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(body.paypal_email)) return payShow("warn", esc(t("pay.need_paypal")));
   } else {
-    if (!payState.qrRef) return payShow("warning", "QR ещё не готов");
+    if (!payState.qrRef) return payShow("warn", esc(t("pay.qr_not_ready")));
     body.qr_ref = payState.qrRef;
   }
   payConfirm.disabled = true;
   try {
     if (payState.method === "paypal") {
-      payShow("info", '<span class="spinner-border spinner-border-sm"></span> Переход в PayPal... (демо)');
+      payShow("info", `<span class="spinner"></span> ${esc(t("pay.paypal_redirect"))}`);
       await new Promise(ok => setTimeout(ok, 1200));
     }
     const url = payState.payoffLoanId ? `/api/loans/${payState.payoffLoanId}/early-payoff`
                                       : `/api/repayments/${payState.paymentId}/pay`;
     const result = await api(url, jsonPost(body));
-    payShow("success", `Оплачено ✔ ${logo(logoForPaid(result.paid_method), 18)} ${esc(result.paid_method)}`);
+    payShow("ok", `${esc(t("pay.paid"))} ✔ ${logo(logoForPaid(result.paid_method), 18)} ${esc(result.paid_method)}`);
     setTimeout(closePay, 900);
     showSchedule(openLoanId);
     loadLoans();
   } catch (e) {
-    payShow("danger", esc(e.message));
+    payShow("bad", esc(e.message));
     if (payState.method === "kaspi_qr") payState.qrRef = null;   // a used/expired QR -> a new one next time
   } finally {
     payConfirm.disabled = false;

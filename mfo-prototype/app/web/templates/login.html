@@ -1,18 +1,23 @@
 {% extends "base.html" %}
+{% import "components/ui.html" as ui with context %}
+{% block title %}{{ t("login.title") }}{% endblock %}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-5">
-    <h2>Login</h2>
-    {% if registered %}<div class="alert alert-success">Registration successful. Please log in.</div>{% endif %}
-    {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
-    <form method="post" action="/login" class="card card-body">
-      <label class="form-label">Email (client) or login (employee)</label>
-      <input name="login" class="form-control mb-2" required>
-      <label class="form-label">Password</label>
-      <input name="password" type="password" class="form-control mb-3" required>
-      <button class="btn btn-primary">Log in</button>
-      <p class="mt-2 mb-0">No account? <a href="/register">Register as a client</a></p>
-    </form>
-  </div>
+<div class="mx-auto max-w-md">
+  <h1 class="mb-1 text-2xl font-bold sm:text-3xl">{{ t("login.title") }}</h1>
+  <p class="mb-6 text-sm text-muted">{{ t("login.subtitle") }}</p>
+
+  {% if registered %}<div class="mb-4">{{ ui.alert(t("login.registered"), "ok") }}</div>{% endif %}
+  {% if error %}<div class="mb-4">{{ ui.alert(error, "bad") }}</div>{% endif %}
+
+  <form method="post" action="/login" class="card space-y-4">
+    {{ ui.field("login", t("login.login_label"), hint=t("login.login_hint"), required=True,
+                attrs='autocomplete="username" autocapitalize="none"') }}
+    {{ ui.field("password", t("login.password_label"), type="password", required=True,
+                attrs='autocomplete="current-password"') }}
+    {{ ui.button(t("login.submit"), type="submit", block=True) }}
+  </form>
+
+  <p class="mt-4 text-center text-sm text-muted">{{ t("login.no_account") }}
+    <a href="/register">{{ t("login.register_link") }}</a></p>
 </div>
 {% endblock %}

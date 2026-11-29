@@ -17,6 +17,7 @@ from app.db import database
 from app.services import clients, documents
 from app.services.auth import check_credentials
 from app.services.errors import RuleError
+from app.web import i18n
 from app.web.templates import templates
 
 router = APIRouter(include_in_schema=False)
@@ -114,8 +115,26 @@ def login(request: Request, login: str = Form(...), password: str = Form(...)):
     # The password is NEVER written to the log, the login is masked.
     audit("login_failed", request, logging.WARNING, login=mask_login(login.strip().lower()))
     return templates.TemplateResponse(request, "login.html",
-                                      {"error": "Wrong login or password.", "registered": False},
+                                      {"error": i18n.text_for(request, "login.wrong"), "registered": False},
                                       status_code=401)
+
+
+@router.get("/lang/{code}")
+def set_language(code: str, request: Request):
+    # The language switcher in the header (RU / KZ): remember the choice in a cookie, go back.
+    response = RedirectResponse(i18n.safe_next(request.query_params.get("next")), status_code=303)
+    if code in i18n.LANGUAGES:
+        response.set_cookie(i18n.COOKIE_NAME, code, max_age=365 * 24 * 3600, samesite="lax")
+    return response
+
+
+@router.get("/styleguide")
+def styleguide(request: Request):
+    # Every shared component live (buttons, statuses, fields, tables...) for the team. No data inside.
+    return templates.TemplateResponse(request, "styleguide.html", {
+        "statuses": ["Pending", "Overdue", "Paid", "Approved", "Rejected", "Pending Admin Review",
+                     "PASS", "FAIL", "MANUAL_REVIEW"],
+    })
 
 
 @router.get("/logout")

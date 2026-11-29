@@ -1,40 +1,55 @@
+{#- app/web/templates/base.html - the layout of every page (Tailwind, "calm fintech").
+    A page:   {% extends "base.html" %}
+              {% import "components/ui.html" as ui with context %}
+              {% block title %}{{ t("login.title") }}{% endblock %}
+              {% block content %}...{% endblock %}   {% block scripts %}<script>...</script>{% endblock %}
+    Rules for the team: docs/FRONTEND.md -#}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang() }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Microfinance IS</title>
-  <!-- Bootstrap 5 from CDN: ready-made styles, no installation needed -->
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <title>{% block title %}{{ t("app.name") }}{% endblock %} · {{ t("app.short") }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="/static/app.css">
 </head>
-<body class="bg-light">
-  <nav class="navbar navbar-dark bg-primary mb-4">
-    <div class="container">
-      <a class="navbar-brand" href="/">Microfinance IS</a>
-      <span class="text-white">
-        <a href="/docs" class="btn btn-sm btn-outline-light me-2">API docs</a>
-        {% if user_name %}{{ user_name }}
-          <a href="/logout" class="btn btn-sm btn-light ms-2">Logout</a>{% endif %}
-      </span>
+<body class="min-h-screen">
+  <header class="border-b border-line bg-surface">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <a href="/" class="flex items-center gap-2 text-ink no-underline hover:no-underline">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+          <rect width="28" height="28" rx="7" class="fill-accent"/>
+          <path d="M8 19V9l6 6 6-6v10" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="font-display text-base font-extrabold">{{ t("app.name") }}</span>
+      </a>
+      <nav class="flex flex-wrap items-center gap-2 text-sm" aria-label="{{ t('nav.label') }}">
+        <div class="flex rounded-control border border-line p-0.5" role="group" aria-label="{{ t('nav.language') }}">
+          {%- for code in languages %}
+          <a href="/lang/{{ code }}?next={{ request.url.path|urlencode }}" hreflang="{{ code }}"
+             class="rounded-control px-2 py-1 text-xs font-medium no-underline hover:no-underline {{ 'bg-accent text-white' if lang() == code else 'text-muted hover:text-ink' }}"
+             {% if lang() == code %}aria-current="true"{% endif %}>{{ t("lang." ~ code) }}</a>
+          {%- endfor %}
+        </div>
+        <a href="/docs" class="btn btn-ghost btn-sm">{{ t("nav.api_docs") }}</a>
+        {% if user_name %}
+        <span class="hidden max-w-48 truncate text-muted sm:inline" title="{{ user_name }}">{{ user_name }}</span>
+        <a href="/logout" class="btn btn-secondary btn-sm">{{ t("nav.logout") }}</a>
+        {% endif %}
+      </nav>
     </div>
-  </nav>
-  <div class="container mb-5">
+  </header>
+
+  <main class="mx-auto max-w-6xl px-4 py-8">
     {% block content %}{% endblock %}
-  </div>
-  <script>
-    // Shared helpers for all pages.
-    // esc() makes text safe before we put it into HTML (protects from XSS).
-    function esc(value) {
-      return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-    }
-    // Pick a Bootstrap color for each status.
-    function badge(status) {
-      if (status === "Approved" || status === "Paid" || status === "PASS") return "success";
-      if (status === "Rejected" || status === "FAIL") return "danger";
-      return "warning";
-    }
-    function money(x) { return Number(x).toLocaleString("ru-RU", {maximumFractionDigits: 2}) + " ₸"; }
-  </script>
+  </main>
+
+  <footer class="mx-auto max-w-6xl px-4 pb-8 text-xs text-muted">{{ t("app.footer") }}</footer>
+
+  <script>window.I18N = {{ i18n_texts()|tojson }};</script>
+  <script src="/static/app.js"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

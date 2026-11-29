@@ -14,3 +14,6 @@ uploads/*
 logs/
 # Face-check models are downloaded automatically on the first start (~38 MB).
 models/
+
+# Tailwind CLI for the CSS build (downloaded by python -m app.web.build_css).
+tools/

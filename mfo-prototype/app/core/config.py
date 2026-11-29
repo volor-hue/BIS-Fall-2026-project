@@ -26,6 +26,7 @@ log = logging.getLogger("mfo.web")
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ENV_FILE = os.path.join(PROJECT_DIR, ".env")
 TEMPLATES_DIR = os.path.join(PROJECT_DIR, "app", "web", "templates")
+STATIC_DIR = os.path.join(PROJECT_DIR, "app", "web", "static")
 
 # Problems found while the settings were loaded (messages only, never secret values).
 _problems = []
@@ -320,6 +321,15 @@ def telegram_code_ttl_seconds():
     if value < TELEGRAM_CODE_TTL_MIN or value > TELEGRAM_CODE_TTL_MAX:
         return TELEGRAM_CODE_TTL_DEFAULT
     return value
+
+
+# ============================================================
+# Frontend build (app/web/build_css.py): the Tailwind CLI version everybody uses.
+# Change it in ONE place; the build script downloads exactly this version.
+# ============================================================
+
+TAILWIND_VERSION = "4.1.11"
+TOOLS_DIR = os.path.join(PROJECT_DIR, "tools")
 
 
 # ============================================================

@@ -21,6 +21,7 @@ import time
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
@@ -34,7 +35,7 @@ from app.face_auth.router import router as face_router
 from app.payments.router import router as payments_router
 from app.repayment_rules.router import router as repayment_rules_router
 from app.services.errors import ServiceError
-from app.web import pages
+from app.web import i18n, pages
 from app.web.templates import templates
 
 # Logs go to the console and to logs/app.log + logs/audit.log (see app/core/logs.py).
@@ -69,13 +70,15 @@ def rate_limit_exceeded(request: Request, exc: RateLimitExceeded):
               path=request.url.path, limit=exc.detail)
     # Retry-After tells the client how many seconds to wait (the length of the limit window).
     headers = {"Retry-After": str(exc.limit.limit.get_expiry())}
-    # The login and registration FORMS show the error on the same page, the API answers JSON.
+    # The login and registration FORMS show the error on the same page in the user's language,
+    # the API answers JSON in English.
+    page_text = i18n.text_for(request, "errors.too_many_requests")
     if request.url.path == "/login":
         return templates.TemplateResponse(request, "login.html",
-                                          {"error": TOO_MANY_REQUESTS, "registered": False},
+                                          {"error": page_text, "registered": False},
                                           status_code=429, headers=headers)
     if request.url.path == "/register":
-        return pages.register_form(request, TOO_MANY_REQUESTS, "", status_code=429, headers=headers)
+        return pages.register_form(request, page_text, "", status_code=429, headers=headers)
     return JSONResponse({"detail": TOO_MANY_REQUESTS}, status_code=429, headers=headers)
 
 
@@ -140,3 +143,6 @@ add_routes(face_router)            # /api/face/*, /face        (app/face_auth/ro
 add_routes(payments_router)        # /api/payment-methods/*, Kaspi QR (app/payments/router.py)
 add_routes(repayment_rules_router)  # /api/loans/{id}/early-payoff (app/repayment_rules/router.py)
 add_routes(pages.router)           # HTML pages
+
+# CSS, JS of the pages (app/web/static/; app.css is built by python -m app.web.build_css).
+app.mount("/static", StaticFiles(directory=config.STATIC_DIR), name="static")

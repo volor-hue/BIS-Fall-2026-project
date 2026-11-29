@@ -1,7 +1,7 @@
 # Microfinance IS: как запустить и проверить прототип
 
 Прототип системы выдачи микрокредитов (рынок Казахстана, суммы в KZT).
-Стек: **FastAPI + sqlite3 (встроен в Python) + HTML/Bootstrap 5 + JS fetch**, проверка лица по веб-камере на
+Стек: **FastAPI + sqlite3 (встроен в Python) + HTML/Tailwind CSS + JS fetch** (интерфейс на русском и казахском), проверка лица по веб-камере на
 **OpenCV (YuNet + SFace)**, Telegram-бот на aiogram. Docker не нужен.
 
 ## Быстрый старт (3 команды)
@@ -31,10 +31,15 @@ mfo-prototype/
 │   │   ├── clients.py      # /api/clients, работа (employment), документы, /api/employees
 │   │   ├── applications.py # /api/applications: подача, проверки, решение сотрудника
 │   │   └── loans.py        # /api/loans, график платежей, оплата платежа
-│   ├── web/                # HTML-страницы
-│   │   ├── pages.py        # /, /register, /login, /logout, /dashboard, /admin
-│   │   ├── templates.py    # общий Jinja2 для всех страниц
-│   │   └── templates/      # HTML-шаблоны (base, register, login, dashboard, admin, face, камера)
+│   ├── web/                # HTML-страницы (правила для команды: docs/FRONTEND.md, витрина: /styleguide)
+│   │   ├── pages.py        # /, /register, /login, /logout, /dashboard, /admin, /lang/{ru|kk}, /styleguide
+│   │   ├── templates.py    # общий Jinja2 для всех страниц: t(), |money
+│   │   ├── i18n.py         # языки: русский (по умолчанию) и казахский
+│   │   ├── locales/        # ru.json, kk.json — тексты интерфейса
+│   │   ├── styles/app.css  # стиль: токены и общие классы (Tailwind)
+│   │   ├── static/         # собранный app.css и общий app.js
+│   │   ├── build_css.py    # сборка CSS:  python -m app.web.build_css
+│   │   └── templates/      # HTML-шаблоны; components/ui.html — общие блоки (кнопка, карточка, статус...)
 │   ├── services/           # слой бизнес-логики (ничего не знает про HTTP)
 │   │   ├── approval.py     # чистые правила: одобрение, автопроверки, аннуитетный график
 │   │   ├── loans.py        # заявка -> решение -> кредит с графиком -> оплата
@@ -81,6 +86,7 @@ mfo-prototype/
 ├── pytest.ini              # настройки pytest
 ├── docs/
 │   ├── ARCHITECTURE.md     # слои, правила зависимостей, путь запроса
+│   ├── FRONTEND.md         # как делать страницы: стиль, блоки, переводы, чек-лист
 │   ├── ERD.md              # ER-диаграмма (mermaid) и таблица связей
 │   ├── REPAYMENT_RULES.md  # правила погашения: просрочка, штраф, досрочное погашение
 │   ├── TEST_PLAN.md        # план тестирования
@@ -97,6 +103,7 @@ mfo-prototype/
 │   ├── test_face_liveness.py # тесты математики поворота, зеркала, лучшего из фото
 │   ├── test_face_enroll.py # тесты биометрии при регистрации
 │   ├── test_payments.py    # тесты способов оплаты
+│   ├── test_frontend.py    # тесты фронта: CSS, языки, переводы, безопасный переключатель языка
 │   ├── face_fakes.py       # выдуманные «лица» для тестов
 │   └── test_telegram.py, test_staff_launcher.py  # тесты бота и run.py
 ├── models/                 # создаётся сама: модели YuNet + SFace (в git не попадает)

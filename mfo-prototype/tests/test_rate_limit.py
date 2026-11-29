@@ -9,6 +9,7 @@ from limits import parse_many
 
 from app import main
 from app.core import config, rate_limit
+from app.web import i18n
 
 WRONG_LOGIN = {"login": "admin", "password": "wrong"}
 BAD_REGISTRATION = {"full_name": "x", "iin": "12", "phone": "1", "email": "x@x.kz",
@@ -31,7 +32,8 @@ def test_login_returns_429_page_and_warning(client, caplog):
     # Now even the CORRECT password is blocked: password guessing is stopped.
     r = client.post("/login", data={"login": "admin", "password": "admin123"})
     assert r.status_code == 429
-    assert main.TOO_MANY_REQUESTS in r.text  # the login page with an error, not raw JSON
+    # The login page with the error in the user's language (Russian by default), not raw JSON.
+    assert i18n.translate("ru", "errors.too_many_requests") in r.text
     assert r.headers["retry-after"] == "60"
 
     lines = rate_limited_lines(caplog)
@@ -48,7 +50,7 @@ def test_register_is_limited(client):
         assert client.post("/register", data=BAD_REGISTRATION).status_code == 400
     r = client.post("/register", data=BAD_REGISTRATION)
     assert r.status_code == 429
-    assert main.TOO_MANY_REQUESTS in r.text
+    assert i18n.translate("ru", "errors.too_many_requests") in r.text
 
 
 def test_applications_and_documents_have_submit_limit(client):

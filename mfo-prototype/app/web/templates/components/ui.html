@@ -1,0 +1,72 @@
+{#- app/web/templates/components/ui.html
+    Shared building blocks. Use them instead of writing the same HTML again:
+        {% import "components/ui.html" as ui with context %}    <- "with context" is required (language)
+        {{ ui.button(t("login.submit"), type="submit") }}
+        {{ ui.status("Paid") }}            {{ 312450.5|money }}
+        {% call ui.card(t("dash.apply_title")) %} ...content... {% endcall %}
+    Every macro is shown live on /styleguide. Rules: docs/FRONTEND.md. -#}
+
+{#- Button. kind: primary | secondary | ghost | danger. href -> a link that looks like a button. -#}
+{% macro button(label, kind="primary", type="button", href=None, small=False, block=False, id=None, attrs="") -%}
+{%- set cls = "btn btn-" ~ kind ~ (" btn-sm" if small else "") ~ (" btn-block" if block else "") -%}
+{%- if href -%}
+<a href="{{ href }}" class="{{ cls }}"{% if id %} id="{{ id }}"{% endif %} {{ attrs|safe }}>{{ label }}</a>
+{%- else -%}
+<button type="{{ type }}" class="{{ cls }}"{% if id %} id="{{ id }}"{% endif %} {{ attrs|safe }}>{{ label }}</button>
+{%- endif -%}
+{%- endmacro %}
+
+{#- Card with an optional title. Content goes between call / endcall. -#}
+{% macro card(title=None, id=None, extra="") -%}
+<section class="card {{ extra }}"{% if id %} id="{{ id }}"{% endif %}>
+  {%- if title %}<h2 class="card-title">{{ title }}</h2>{% endif %}
+  {{ caller() }}
+</section>
+{%- endmacro %}
+
+{#- Page header: title, optional subtitle, optional actions (call block = buttons on the right). -#}
+{% macro page_header(title, subtitle=None) -%}
+<header class="mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div class="min-w-0">
+    <h1 class="text-2xl font-bold sm:text-3xl">{{ title }}</h1>
+    {%- if subtitle %}<p class="mt-1 text-sm text-muted">{{ subtitle }}</p>{% endif %}
+  </div>
+  {%- if caller %}<div class="flex flex-wrap gap-2">{{ caller() }}</div>{% endif %}
+</header>
+{%- endmacro %}
+
+{#- Status pill. The colour comes from ONE table (STATUS_KIND in static/app.js mirrors it). -#}
+{% set STATUS_KIND = {
+  "Paid": "ok", "Approved": "ok", "PASS": "ok",
+  "Pending": "warn", "Pending Admin Review": "warn", "MANUAL_REVIEW": "warn",
+  "Overdue": "bad", "Rejected": "bad", "FAIL": "bad",
+} %}
+{% macro status(value) -%}
+{%- set label = t("status." ~ value) -%}
+<span class="chip chip-{{ STATUS_KIND.get(value, 'neutral') }}">{{ value if label == "status." ~ value else label }}</span>
+{%- endmacro %}
+
+{#- Form field: label + input + hint + error. type: text | email | password | number | date ... -#}
+{% macro field(name, label, type="text", value="", hint=None, error=None, required=False, id=None,
+               placeholder="", attrs="") -%}
+{%- set field_id = id or name -%}
+<div>
+  <label class="label" for="{{ field_id }}">{{ label }}</label>
+  <input class="input{% if error %} input-invalid{% endif %}" id="{{ field_id }}" name="{{ name }}" type="{{ type }}"
+         value="{{ value }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}
+         {%- if required %} required{% endif %}{% if error %} aria-invalid="true"{% endif %}
+         {%- if hint or error %} aria-describedby="{{ field_id }}-note"{% endif %} {{ attrs|safe }}>
+  {%- if error %}<p class="field-error" id="{{ field_id }}-note">{{ error }}</p>
+  {%- elif hint %}<p class="hint" id="{{ field_id }}-note">{{ hint }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{#- Alert. kind: ok | warn | bad | info. -#}
+{% macro alert(text, kind="info") -%}
+<div class="alert alert-{{ kind }}" role="{{ 'alert' if kind == 'bad' else 'status' }}">{{ text }}</div>
+{%- endmacro %}
+
+{#- Nothing to show yet (inside a card or a table). -#}
+{% macro empty_state(text) -%}
+<p class="py-6 text-center text-sm text-muted">{{ text }}</p>
+{%- endmacro %}
