@@ -2,8 +2,27 @@
 {% import "components/ui.html" as ui with context %}
 {% block title %}{{ t("admin.title") }}{% endblock %}
 {% block content %}
-{{ ui.page_header(t("admin.title"), t("admin.subtitle", id=employee.employee_id)) }}
+{% call ui.page_header(t("admin.title"), t("admin.subtitle", id=employee.employee_id)) %}
+  <span class="chip {{ 'chip-ok' if is_admin else 'chip-info' }}" id="my-role">{{ t("admin.your_role", role=t("role." ~ employee.role)) }}</span>
+{% endcall %}
 
+<!-- Portfolio report (GET /api/analytics/portfolio, app/services/analytics.py + support). Employees only. -->
+<section id="report" class="mb-8">
+  <div class="mb-2 flex items-baseline justify-between gap-2">
+    <h2 class="text-lg font-bold">{{ t("report.title") }}</h2>
+    <span id="report-as-of" class="text-xs text-muted"></span>
+  </div>
+  <div id="report-cards" class="grid grid-cols-2 gap-3 sm:grid-cols-4"></div>
+</section>
+
+<div class="tabs mb-6" role="tablist" aria-label="{{ t('admin.title') }}">
+  <button type="button" class="tab" data-tab="applications" role="tab">{{ t("admin.tab_apps") }}</button>
+  <button type="button" class="tab" data-tab="clients" role="tab">{{ t("admin.tab_clients") }}</button>
+  <button type="button" class="tab" data-tab="support" role="tab">{{ t("admin.tab_support") }}
+    <span id="support-new" class="chip chip-info ml-1 align-middle">0</span></button>
+</div>
+
+<div data-pane="applications">
 <div id="decision-error" class="mb-4"></div>
 
 <!-- What needs the employee: manual applications (> 500 000 ₸) that wait for a decision. -->
@@ -47,11 +66,90 @@
     </table>
   </div>
 </section>
+</div>
+
+<!-- Search over clients, applications and loans: name, ID, IIN, phone, email (GET /api/search, IIN masked). -->
+<div data-pane="clients" class="hidden space-y-6">
+  <form id="search-form" class="card flex flex-wrap items-end gap-3" role="search">
+    <div class="min-w-0 flex-1">
+      <label class="label" for="search-q">{{ t("common.search") }}</label>
+      <input id="search-q" class="input" type="search" maxlength="80" autocomplete="off"
+             placeholder="{{ t('admin.search_placeholder') }}" aria-describedby="search-hint">
+      <p class="hint" id="search-hint">{{ t("admin.search_hint") }}</p>
+    </div>
+    {{ ui.button(t("common.search"), type="submit") }}
+  </form>
+  <div id="search-results" aria-live="polite">{{ ui.empty_state(t("admin.type_to_search")) }}</div>
+</div>
+
+<!-- Support queue (app/api/support.py): filter by status, read, reply, change status. -->
+<div data-pane="support" class="hidden">
+  <div class="mb-4 flex flex-wrap gap-2" id="ticket-filter" role="group" aria-label="{{ t('col.status') }}">
+    <button type="button" class="btn btn-primary btn-sm" data-status="">{{ t("support.filter_all") }}</button>
+    {%- for s in ["new", "in_progress", "closed"] %}
+    <button type="button" class="btn btn-secondary btn-sm" data-status="{{ s }}">{{ t("status." ~ s) }}</button>
+    {%- endfor %}
+  </div>
+  <div class="grid gap-6 lg:grid-cols-3">
+    <div class="min-w-0 lg:col-span-2">
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>{{ t("col.ticket") }}</th><th>{{ t("col.topic") }}</th><th>{{ t("col.from") }}</th>
+            <th>{{ t("col.status") }}</th><th>{{ t("col.updated") }}</th></tr></thead>
+          <tbody id="tickets"></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="ticket-view" class="card hidden"></div>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
 const EMPLOYEE_ID = {{ employee.employee_id }};
+const IS_ADMIN = {{ "true" if is_admin else "false" }};   // only hides buttons: the server checks again (require_admin)
+async function getJson(url, options = {}) {
+  const response = await fetch(url, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : t("pay.check_input"));
+  return data;
+}
+const postJson = (url, body) => getJson(url, { method: "POST", headers: { "Content-Type": "application/json" },
+                                               body: JSON.stringify(body || {}) });
+const when = (ts) => String(ts || "").replace("T", " ").slice(0, 16);
+
+// ---- tabs (the chosen tab is kept in the address: /admin#support) ----
+const TABS = ["applications", "clients", "support"];
+function showTab(name) {
+  if (!TABS.includes(name)) name = "applications";
+  document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
+  document.querySelectorAll("[data-pane]").forEach(p => show(p, p.dataset.pane === name));
+  history.replaceState(null, "", "#" + name);
+  if (name === "support") loadTickets();
+  if (name === "clients") document.getElementById("search-q").focus();
+}
+document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+// ---- portfolio report cards ----
+const pct = (x) => (Number(x) * 100).toFixed(1) + "%";
+async function loadReport() {
+  const r = await getJson("/api/analytics/portfolio").catch(() => null);
+  if (!r) return;
+  const cards = [
+    ["report.clients", r.clients.count], ["report.applications", r.applications.total],
+    ["report.approval_rate", pct(r.applications.approval_rate)], ["report.pending", r.applications.pending_review],
+    ["report.loans", r.loans.count], ["report.total_issued", money(r.loans.total_issued)],
+    ["report.collected", money(r.repayments.collected_amount)], ["report.outstanding", money(r.repayments.outstanding_amount)],
+    ["report.overdue", money(r.repayments.overdue_amount)], ["report.overdue_rate", pct(r.repayments.overdue_rate)],
+    ["report.open_tickets", r.support.new + r.support.in_progress],
+  ];
+  document.getElementById("report-cards").innerHTML = cards.map(([key, value]) => `
+    <div class="card p-3" data-metric="${key}"><p class="text-xs text-muted">${esc(t(key))}</p>
+      <p class="mt-1 font-display text-lg font-bold">${esc(value)}</p></div>`).join("");
+  document.getElementById("report-as-of").textContent = t("report.as_of", {date: r.as_of});
+  document.getElementById("support-new").textContent = r.support.new;
+}
 const emptyRow = (cols, key) => `<tr><td colspan="${cols}" class="empty">${esc(t(key))}</td></tr>`;
 const isWaiting = (a) => a.approval_type === "Manual" && a.status === "Pending Admin Review";
 
@@ -127,8 +225,114 @@ async function decide(appId, decision) {
   refresh();
 }
 
-function refresh() { loadApplications(); loadLoans(); }
+// ---- search: clients (masked IIN), applications, loans ----
+function clientActions(c) {
+  const locked = IS_ADMIN ? "" : ` disabled title="${esc(t("admin.admin_only"))}"`;
+  return `<button class="btn btn-secondary btn-sm"${locked} onclick="resetBiometrics(${c.client_id})">${esc(t("admin.reset_bio"))}</button>
+          <button class="btn btn-outline-danger btn-sm"${locked} onclick="deleteClient(${c.client_id})">${esc(t("admin.delete_client"))}</button>`;
+}
+const tableOf = (head, rows, id = "") => `<div class="table-wrap mb-6"><table class="table"${id ? ` id="${id}"` : ""}>
+  <thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+async function runSearch(event) {
+  if (event) event.preventDefault();
+  const q = document.getElementById("search-q").value.trim();
+  const box = document.getElementById("search-results");
+  if (!q) { box.innerHTML = `<p class="py-6 text-center text-sm text-muted">${esc(t("admin.type_to_search"))}</p>`; return; }
+  try {
+    const r = await getJson(`/api/search?q=${encodeURIComponent(q)}`);
+    const none = `<p class="mb-6 text-sm text-muted">${esc(t("admin.nothing_found"))}</p>`;
+    const clients = r.clients.map(c => `<tr data-client="${c.client_id}"><td class="mono">${c.client_id}</td><td>${esc(c.full_name)}</td>
+        <td class="mono">${esc(c.iin_masked)}</td><td>${esc(c.phone)}</td><td>${esc(c.email)}</td>
+        <td>${c.has_biometrics ? "✔" : "—"}</td><td>${c.applications} / ${c.loans}</td>
+        <td class="text-xs text-muted">${esc(c.matched_by)}</td><td class="whitespace-nowrap text-right">${clientActions(c)}</td></tr>`).join("");
+    const apps = r.applications.map(a => `<tr><td class="mono">${a.application_id}</td><td>${esc(a.full_name)} (#${a.client_id})</td>
+        <td class="mono">${esc(a.iin_masked)}</td><td class="money">${money(a.requested_amount)}</td><td>${esc(a.purpose) || "—"}</td>
+        <td>${statusChip(a.status)}</td><td>${a.loan_id ? "#" + a.loan_id : "—"}</td></tr>`).join("");
+    const loans = r.loans.map(l => `<tr><td class="mono">${l.loan_id}</td><td class="mono">${l.application_id}</td>
+        <td>${esc(l.full_name)} (#${l.client_id})</td><td class="money">${money(l.approved_amount)}</td></tr>`).join("");
+    box.innerHTML = `
+      <h3 class="mb-2 font-bold">${esc(t("admin.clients_found", {n: r.clients.length}))}</h3>
+      ${clients ? tableOf(["ID", t("col.name"), t("col.iin"), t("col.phone"), t("col.email"), t("col.biometrics"),
+                           t("report.applications") + " / " + t("report.loans"), "", ""], clients, "client-results") : none}
+      <h3 class="mb-2 font-bold">${esc(t("admin.apps_found", {n: r.applications.length}))}</h3>
+      ${apps ? tableOf(["#", t("col.client"), t("col.iin"), t("col.amount"), t("col.purpose"), t("col.status"), t("col.loan")], apps) : none}
+      <h3 class="mb-2 font-bold">${esc(t("admin.loans_found", {n: r.loans.length}))}</h3>
+      ${loans ? tableOf([t("col.loan"), t("col.application"), t("col.client"), t("col.amount")], loans) : none}`;
+  } catch (e) {
+    box.innerHTML = `<div class="alert alert-bad">${esc(e.message)}</div>`;
+  }
+}
+document.getElementById("search-form").addEventListener("submit", runSearch);
+let searchTimer = null;
+document.getElementById("search-q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 350); });
+
+async function deleteClient(clientId) {
+  if (!confirm(t("admin.confirm_delete", {id: clientId}))) return;
+  try { await getJson(`/api/clients/${clientId}`, { method: "DELETE" }); runSearch(); refresh(); }
+  catch (e) { alert(e.message); }
+}
+async function resetBiometrics(clientId) {
+  if (!confirm(t("admin.confirm_reset", {id: clientId}))) return;
+  try { await postJson(`/api/clients/${clientId}/reset-biometrics`); alert(t("common.done")); runSearch(); }
+  catch (e) { alert(e.message); }
+}
+
+// ---- support queue ----
+let ticketStatus = "", openTicketId = null;
+document.querySelectorAll("#ticket-filter [data-status]").forEach(b => b.addEventListener("click", () => {
+  ticketStatus = b.dataset.status;
+  document.querySelectorAll("#ticket-filter [data-status]").forEach(x => {
+    x.classList.toggle("btn-primary", x === b); x.classList.toggle("btn-secondary", x !== b);
+    x.setAttribute("aria-pressed", x === b);
+  });
+  loadTickets();
+}));
+function fromWhom(tk) {
+  return tk.client_id ? `${esc(tk.client_name || "")} (#${tk.client_id})`
+    : `${esc(tk.guest_name || "")} <span class="chip chip-neutral">${esc(t("support.guest"))}</span><br><span class="text-xs text-muted">${esc(tk.guest_contact || "")}</span>`;
+}
+async function loadTickets() {
+  const tickets = await getJson(`/api/support/tickets${ticketStatus ? "?status=" + ticketStatus : ""}`).catch(() => []);
+  document.getElementById("tickets").innerHTML = tickets.map(tk => `
+    <tr class="cursor-pointer ${tk.ticket_id === openTicketId ? "bg-accent-soft" : ""}" onclick="openTicket(${tk.ticket_id})">
+      <td class="mono">${tk.ticket_id}</td><td>${esc(t("topic." + tk.topic))}<br><span class="text-xs text-muted">${esc(tk.subject || "")}</span></td>
+      <td>${fromWhom(tk)}</td><td>${statusChip(tk.status)}</td><td class="text-xs">${esc(when(tk.updated_at))}</td></tr>`).join("")
+    || emptyRow(5, "support.no_tickets");
+}
+async function openTicket(ticketId) {
+  openTicketId = ticketId;
+  const tk = await getJson(`/api/support/tickets/${ticketId}`);
+  const lines = [{ author_role: "client", message: tk.message, created_at: tk.created_at }].concat(tk.replies || []);
+  const view = document.getElementById("ticket-view");
+  show(view);
+  view.innerHTML = `<div class="mb-2 flex items-start justify-between gap-2">
+      <h3 class="card-title mb-0">#${tk.ticket_id} · ${esc(t("topic." + tk.topic))}${tk.subject ? " · " + esc(tk.subject) : ""}</h3>${statusChip(tk.status)}</div>
+    <p class="mb-3 text-sm">${fromWhom(tk)}</p>
+    <div class="space-y-2">${lines.map(r => `<div class="rounded-control ${r.author_role === "employee" ? "bg-accent-soft" : "bg-bg"} p-3 text-sm">
+      <div class="mb-1 text-xs text-muted">${esc(r.author_role === "employee" ? t("support.staff") + (r.employee_name ? " · " + r.employee_name : "") : t("col.client"))}
+      · ${esc(when(r.created_at))}</div><div class="whitespace-pre-wrap">${esc(r.message)}</div></div>`).join("")}</div>
+    <form onsubmit="replyTicket(event, ${tk.ticket_id})" class="mt-3 flex gap-2">
+      <input id="ticket-reply" class="input" placeholder="${esc(t("support.reply_placeholder"))}" minlength="5" maxlength="2000" required>
+      <button class="btn btn-primary" type="submit">${esc(t("support.reply"))}</button></form>
+    <div class="mt-3 flex flex-wrap gap-2">${["new", "in_progress", "closed"].map(s =>
+      `<button type="button" class="btn btn-sm ${tk.status === s ? "btn-primary" : "btn-secondary"}" onclick="setTicketStatus(${tk.ticket_id}, '${s}')">${esc(t("status." + s))}</button>`).join("")}</div>`;
+  loadTickets();
+}
+async function replyTicket(event, ticketId) {
+  event.preventDefault();
+  try { await postJson(`/api/support/tickets/${ticketId}/replies`, { message: document.getElementById("ticket-reply").value }); }
+  catch (e) { alert(e.message); }
+  openTicket(ticketId); loadReport();
+}
+async function setTicketStatus(ticketId, status) {
+  try { await postJson(`/api/support/tickets/${ticketId}/status`, { status }); } catch (e) { alert(e.message); }
+  openTicket(ticketId); loadReport();
+}
+
+function refresh() { loadApplications(); loadLoans(); loadReport(); }
+showTab(location.hash.slice(1));
 refresh();
 setInterval(refresh, 3000);
+setInterval(() => { if (!document.querySelector('[data-pane="support"]').classList.contains("hidden")) loadTickets(); }, 5000);
 </script>
 {% endblock %}

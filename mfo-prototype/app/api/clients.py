@@ -2,19 +2,21 @@
 # ------------------------------------------------------------
 # Clients, their jobs (employment) and documents, and the list of employees.
 #   public:    POST /api/clients (registration without a token in the answer)
-#   employee:  list / delete clients, list employees
+#   employee:  list / search clients (?q=), list employees
+#   admin:     delete clients (a credit_officer gets 403, see require_admin in deps.py)
 #   client:    only their own profile, jobs and documents (another client's -> 403)
 # ------------------------------------------------------------
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 
-from app.api.deps import authenticate, ensure_own_client, oauth2_scheme, require_employee, require_user
+from app.api.deps import (authenticate, ensure_own_client, oauth2_scheme, require_admin, require_employee,
+                          require_user)
 from app.api.schemas import ClientIn, EmploymentIn
 from app.core.logs import audit
 from app.core.rate_limit import SUBMIT_LIMIT, limiter
-from app.db import database
+from app.db import database, search
 from app.services import clients, documents
 from app.services.errors import RuleError
 
@@ -37,7 +39,11 @@ def api_create_client(body: ClientIn, request: Request):
 
 
 @router.get("/api/clients", tags=["clients"])
-def api_list_clients(user: dict = Depends(require_employee)):
+def api_list_clients(q: Optional[str] = Query(None, max_length=80), user: dict = Depends(require_employee)):
+    # Without q: all clients (as before). With q: search by full name (part, any case, Cyrillic/Kazakh),
+    # client ID, full IIN, phone or e-mail; the IIN is masked in the answer (app/db/search.py).
+    if q is not None and q.strip():
+        return search.search_clients(q)
     return database.get_clients()
 
 
@@ -52,7 +58,7 @@ def api_get_client(client_id: int, user: dict = Depends(require_user)):
 
 
 @router.delete("/api/clients/{client_id}", tags=["clients"])
-def api_delete_client(client_id: int, request: Request, user: dict = Depends(require_employee)):
+def api_delete_client(client_id: int, request: Request, user: dict = Depends(require_admin)):
     clients.delete_client(client_id)
     audit("client_deleted", request, logging.WARNING, client_id=client_id)
     return {"deleted_client_id": client_id}

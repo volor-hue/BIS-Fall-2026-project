@@ -474,7 +474,9 @@ def test_web_api_is_still_the_original_18_plus_jwt_auth_face_and_payments(client
     # 18 original operations + 3 JWT auth endpoints (/api/auth/register, /login, /me)
     # + 4 face endpoints (/api/face/enroll/start, /enroll/finish, /verify, /liveness)
     # + 5 payment-method endpoints (/api/payment-methods/cards x4, /api/repayments/{id}/kaspi-qr)
-    # + 2 repayment-rule endpoints (GET/POST /api/loans/{id}/early-payoff).
+    # + 2 repayment-rule endpoints (GET/POST /api/loans/{id}/early-payoff)
+    # + 15 end-term endpoints: WeChat Pay QR, password reset by face x4, support x6,
+    #   search, portfolio analytics, reset biometrics, i18n.
     spec = client.get("/openapi.json").json()
     operations = [
         (method, path)
@@ -482,6 +484,6 @@ def test_web_api_is_still_the_original_18_plus_jwt_auth_face_and_payments(client
         for method in methods
         if method in {"get", "post", "put", "delete", "patch"} and path.startswith("/api")
     ]
-    assert len(operations) == 32
+    assert len(operations) == 47
     assert "telegram" not in str(spec).lower()
     assert client.get("/docs").status_code == 200

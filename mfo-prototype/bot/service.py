@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from app.core import config
-from app.db import database
+from app.db import database, search
 
 log = logging.getLogger("mfo.telegram")
 
@@ -464,18 +464,9 @@ def search_clients_by_name(query, page=1, page_size=5):
         page = 1
     if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= 10:
         page_size = 5
-    conn = _connect()
-    try:
-        rows = conn.execute(
-            "SELECT client_id, full_name FROM clients ORDER BY client_id"
-        ).fetchall()
-    finally:
-        conn.close()
-    matched = []
-    for row in rows:
-        name = " ".join(str(row["full_name"]).casefold().split())
-        if folded in name:
-            matched.append({"client_id": row["client_id"], "full_name": row["full_name"]})
+    # The same name search as the employee panel (app/db/search.py): any case, Cyrillic/Kazakh, ё = е.
+    matched = [{"client_id": client_id, "full_name": full_name}
+               for client_id, full_name in search.clients_by_name(search.fold(folded))]
     start = (page - 1) * page_size
     return {
         "query": folded,

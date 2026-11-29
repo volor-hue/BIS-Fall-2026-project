@@ -9,8 +9,9 @@
 #   app/db/         the database layer (all SQL)
 #   app/core/       settings, security (JWT, passwords), logging, rate limits
 #   app/face_auth/  webcam face check (its own router, service and storage)
-#   app/payments/   payment methods: cards, PayPal, Kaspi QR (demo)
+#   app/payments/   payment methods: cards, PayPal, Kaspi QR, WeChat Pay (demo)
 #   app/repayment_rules/  overdue, penalty, early payoff
+#   app/web/i18n.py interface languages RU / KK / EN / ZH (API errors translated only on request)
 #
 # Run it with:   python run.py --web-only    (or: uvicorn app.main:app --reload --port 8001)
 # Pages:         http://127.0.0.1:8001
@@ -20,12 +21,14 @@ import logging
 import time
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api import applications, auth, clients, loans
+from app.api import admin, applications, auth, clients, i18n as i18n_api, loans, password_reset, support
 from app.api.deps import who
 from app.core import config, rate_limit
 from app.core.logs import audit, clean, log, setup_logging
@@ -62,6 +65,12 @@ log.info("app started db=%s", clean(database.DB_FILE))
 TOO_MANY_REQUESTS = "Too many requests. Please wait a minute and try again."
 
 
+def translated(request, detail):
+    # API errors stay in English for programs; translated only if the caller chose a language
+    # (?lang=, the site's "lang" cookie, Accept-Language). See app/web/i18n.py.
+    return i18n.translate_detail(detail, i18n.api_language(request))
+
+
 def rate_limit_exceeded(request: Request, exc: RateLimitExceeded):
     # Called when an IP went over a limit: answer 429 Too Many Requests.
     ip = request.client.host if request.client else "-"
@@ -79,16 +88,25 @@ def rate_limit_exceeded(request: Request, exc: RateLimitExceeded):
                                           status_code=429, headers=headers)
     if request.url.path == "/register":
         return pages.register_form(request, page_text, "", status_code=429, headers=headers)
-    return JSONResponse({"detail": TOO_MANY_REQUESTS}, status_code=429, headers=headers)
+    return JSONResponse({"detail": translated(request, TOO_MANY_REQUESTS)}, status_code=429, headers=headers)
 
 
 def service_error(request: Request, exc: ServiceError):
     # A business rule said no (app/services/errors.py): same JSON shape as FastAPI's own errors.
-    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+    return JSONResponse({"detail": translated(request, exc.detail)}, status_code=exc.status_code)
+
+
+async def http_error(request: Request, exc: StarletteHTTPException):
+    # Every HTTPException (401/403/404/400...): FastAPI's normal answer (headers kept), text translated on request.
+    detail = translated(request, exc.detail)
+    if detail is not exc.detail:
+        exc = StarletteHTTPException(exc.status_code, detail, headers=exc.headers)
+    return await http_exception_handler(request, exc)
 
 
 app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded)
 app.add_exception_handler(ServiceError, service_error)
+app.add_exception_handler(StarletteHTTPException, http_error)
 
 
 # ============================================================
@@ -142,6 +160,10 @@ add_routes(loans.router)           # /api/loans/*, /api/repayments/{id}/pay
 add_routes(face_router)            # /api/face/*, /face        (app/face_auth/router.py)
 add_routes(payments_router)        # /api/payment-methods/*, Kaspi QR (app/payments/router.py)
 add_routes(repayment_rules_router)  # /api/loans/{id}/early-payoff (app/repayment_rules/router.py)
+add_routes(password_reset.router)  # /api/auth/password-reset/* (forgot password by face)
+add_routes(support.router)         # /api/support/* (tickets to the employees)
+add_routes(admin.router)           # /api/search, /api/analytics/portfolio, reset biometrics (admin)
+add_routes(i18n_api.router)        # /api/i18n (interface texts RU / KK / EN / ZH for the frontend)
 add_routes(pages.router)           # HTML pages
 
 # CSS, JS of the pages (app/web/static/; app.css is built by python -m app.web.build_css).

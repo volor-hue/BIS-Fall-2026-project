@@ -742,8 +742,24 @@ def test_openapi_stays_30_operations_without_telegram(client):
         ("post", "/api/repayments/{payment_id}/kaspi-qr"),
         ("get", "/api/loans/{loan_id}/early-payoff"),
         ("post", "/api/loans/{loan_id}/early-payoff"),
+        # end-term additions (still nothing about the bot in the web API)
+        ("post", "/api/repayments/{payment_id}/wechat-qr"),
+        ("post", "/api/auth/password-reset/start"),
+        ("post", "/api/auth/password-reset/verify"),
+        ("post", "/api/auth/password-reset/liveness"),
+        ("post", "/api/auth/password-reset/complete"),
+        ("post", "/api/support/tickets"),
+        ("get", "/api/support/tickets"),
+        ("get", "/api/support/tickets/{ticket_id}"),
+        ("post", "/api/support/tickets/{ticket_id}/replies"),
+        ("post", "/api/support/tickets/{ticket_id}/status"),
+        ("post", "/api/support/public"),
+        ("get", "/api/search"),
+        ("get", "/api/analytics/portfolio"),
+        ("post", "/api/clients/{client_id}/reset-biometrics"),
+        ("get", "/api/i18n"),
     }
-    assert len(operations) == 32
+    assert len(operations) == 47
     blob = str(spec).lower()
     assert "telegram" not in blob and "pairing" not in blob
     assert client.get("/docs").status_code == 200

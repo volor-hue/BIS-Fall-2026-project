@@ -13,7 +13,8 @@ from app.web.templates import money
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, "app", "web")
 TEMPLATES = os.path.join(WEB, "templates")
-MIGRATED = ["base.html", "login.html", "dashboard.html", "admin.html", "styleguide.html"]
+MIGRATED = ["base.html", "login.html", "dashboard.html", "admin.html", "styleguide.html",
+            "forgot_password.html", "support.html"]
 
 
 def read(*parts):
