@@ -3,6 +3,9 @@
 # HTML pages (include_in_schema=False hides them from /docs).
 # The forms use the SAME services as the API (app/services/), so the rules are the same.
 # The page JavaScript then calls /api/* with the access_token cookie.
+# Texts: in the language of the request (app/web/i18n.py: the "lang" cookie / browser language).
+#   /forgot-password  forgot password -> face check -> new password (logic: /api/auth/password-reset/*)
+#   /support          a support form for people who cannot log in (logic: POST /api/support/public)
 # ------------------------------------------------------------
 import logging
 
@@ -14,7 +17,7 @@ from app.core import config, security
 from app.core.logs import audit, mask_login
 from app.core.rate_limit import AUTH_LIMIT, limiter
 from app.db import database
-from app.services import clients, documents
+from app.services import clients, documents, password_reset
 from app.services.auth import check_credentials
 from app.services.errors import RuleError
 from app.web import i18n
@@ -24,6 +27,11 @@ router = APIRouter(include_in_schema=False)
 
 # The web form shows its own, more friendly duplicate message.
 WEB_MESSAGES = {"duplicate": "A client with this IIN or email already exists."}
+
+
+def page_text(request, text):
+    """An error text of a form in the language of the page (known texts: i18n.API_ERRORS)."""
+    return i18n.translate_detail(text, i18n.language_of(request))
 
 
 def register_form(request, error, enrollment_token, status_code=200, headers=None):
@@ -85,7 +93,7 @@ def register(
             kept = enrollment_token
         except RuleError:
             kept = ""
-        return register_form(request, error, kept, status_code=400)
+        return register_form(request, page_text(request, error), kept, status_code=400)
 
     clients.add_employment(client_id, employer_name, position, monthly_income)
     audit("register_ok", request, via="web", client_id=client_id)
@@ -97,7 +105,9 @@ def register(
 @router.get("/login")
 def login_page(request: Request):
     registered = request.query_params.get("registered") == "1"
-    return templates.TemplateResponse(request, "login.html", {"error": None, "registered": registered})
+    reset_done = request.query_params.get("reset") == "1"     # after /forgot-password
+    return templates.TemplateResponse(request, "login.html",
+                                      {"error": None, "registered": registered, "reset_done": reset_done})
 
 
 @router.post("/login")
@@ -156,7 +166,7 @@ def client_dashboard(request: Request):
     income = database.get_total_income(client_id)
     return templates.TemplateResponse(request, "dashboard.html",
                                       {"client": client, "income": income,
-                                       "user_name": client["full_name"]})
+                                       "user_name": client["full_name"], "user_role": "client"})
 
 
 @router.get("/admin")
@@ -166,5 +176,19 @@ def admin_dashboard(request: Request):
     if employee is None:
         return RedirectResponse("/login", status_code=303)
     return templates.TemplateResponse(request, "admin.html",
-                                      {"employee": employee,
+                                      {"employee": employee, "user_role": "employee",
+                                       "is_admin": employee["role"] == "admin",
                                        "user_name": employee["full_name"] + " (" + employee["role"] + ")"})
+
+
+@router.get("/forgot-password")
+def forgot_password_page(request: Request):
+    return templates.TemplateResponse(request, "forgot_password.html",
+                                      {"min_password": password_reset.PASSWORD_MIN_LENGTH})
+
+
+@router.get("/support")
+def support_page(request: Request):
+    if current_client_id(request):
+        return RedirectResponse("/dashboard#support", status_code=303)
+    return templates.TemplateResponse(request, "support.html", {})

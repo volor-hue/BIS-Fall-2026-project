@@ -270,3 +270,15 @@ def get_references(client_id):
                         (client_id,)).fetchall()
     conn.close()
     return [{"kind": r["kind"], "embedding": json.loads(r["embedding"]), "yaw": r["yaw"]} for r in rows]
+
+
+def delete_references(client_id):
+    """Employee action "reset biometrics" (admin only): the client enrolls again on /face.
+    Open challenges of this client are removed too. Returns how many references were deleted."""
+    conn = _connect()
+    cursor = conn.execute("DELETE FROM face_references WHERE client_id = ?", (client_id,))
+    conn.execute("DELETE FROM face_challenges WHERE client_id = ?", (client_id,))
+    conn.commit()
+    removed = cursor.rowcount
+    conn.close()
+    return removed

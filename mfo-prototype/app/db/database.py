@@ -19,6 +19,11 @@
 #   clients 1--* telegram_pairing_codes
 #   telegram_link_attempts (keyed by Telegram user id, no client foreign key)
 # Face-check and payment tables are created by app/face_auth/storage.py and app/payments/storage.py.
+#
+# End-term additions (created here by init_db, SQL in app/db/support.py and app/db/password_resets.py):
+#   clients 1--* support_tickets 1--* support_replies   (support; a ticket may also come from a guest)
+#   clients 1--* password_resets                        (password reset by face, one-time)
+#   clients.password_changed_at                         (old login tokens stop working after a reset)
 # init_db() is idempotent: CREATE TABLE IF NOT EXISTS upgrades an existing file.
 # ------------------------------------------------------------
 import os
@@ -59,6 +64,54 @@ def bind_database_path():
     if configured:
         DB_FILE = configured
     return os.path.abspath(DB_FILE)
+
+
+SUPPORT_AND_RESET_SCHEMA = """
+    -- SUPPORT_TICKETS: a question from a client (client_id) or from a guest who cannot log in
+    -- (client_id NULL, guest_name + guest_contact). Answered by employees in /admin.
+    CREATE TABLE IF NOT EXISTS support_tickets (
+        ticket_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+        client_id     INTEGER,                         -- NULL = guest (public form)
+        guest_name    TEXT,
+        guest_contact TEXT,
+        topic         TEXT NOT NULL CHECK (topic IN ('loan', 'payment', 'login_biometrics', 'other')),
+        subject       TEXT NOT NULL,
+        message       TEXT NOT NULL,
+        status        TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'in_progress', 'closed')),
+        employee_id   INTEGER,                         -- who took it last
+        created_at    TEXT NOT NULL,
+        updated_at    TEXT NOT NULL,
+        FOREIGN KEY (client_id)   REFERENCES clients (client_id)     ON DELETE CASCADE,
+        FOREIGN KEY (employee_id) REFERENCES employees (employee_id) ON DELETE SET NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_support_tickets_status ON support_tickets (status, updated_at);
+
+    -- SUPPORT_REPLIES: the conversation of one ticket (author: client or employee).
+    CREATE TABLE IF NOT EXISTS support_replies (
+        reply_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+        ticket_id   INTEGER NOT NULL,
+        author_role TEXT NOT NULL CHECK (author_role IN ('client', 'employee')),
+        employee_id INTEGER,
+        message     TEXT NOT NULL,
+        created_at  TEXT NOT NULL,
+        FOREIGN KEY (ticket_id)   REFERENCES support_tickets (ticket_id) ON DELETE CASCADE,
+        FOREIGN KEY (employee_id) REFERENCES employees (employee_id)     ON DELETE SET NULL
+    );
+
+    -- PASSWORD_RESETS: "forgot password" by face. Only SHA-256 hashes of the random ids are stored.
+    -- client_id is NULL when the entered e-mail/phone/IIN matched nobody (the answer looks the same).
+    CREATE TABLE IF NOT EXISTS password_resets (
+        reset_row_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        reset_hash   TEXT NOT NULL UNIQUE,             -- SHA-256 of reset_id (the browser keeps reset_id)
+        client_id    INTEGER,
+        status       TEXT NOT NULL,                    -- started -> verified -> done
+        attempts     INTEGER NOT NULL DEFAULT 0,       -- face attempts in this reset
+        token_hash   TEXT UNIQUE,                      -- SHA-256 of the one-time reset_token (after the face check)
+        expires_at   TEXT NOT NULL,                    -- UTC 'YYYY-MM-DDTHH:MM:SS'
+        created_at   TEXT NOT NULL,
+        FOREIGN KEY (client_id) REFERENCES clients (client_id) ON DELETE CASCADE
+    );
+"""
 
 
 def init_db():
@@ -195,6 +248,13 @@ def init_db():
             ON telegram_link_attempts (attempted_at);
     """)
 
+    # End-term tables (support, password reset). IF NOT EXISTS upgrades an old mfo.db.
+    conn.executescript(SUPPORT_AND_RESET_SCHEMA)
+    # New column for an old mfo.db: ALTER TABLE only if it is missing.
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(clients)")]
+    if "password_changed_at" not in columns:
+        conn.execute("ALTER TABLE clients ADD COLUMN password_changed_at INTEGER")
+
     # Create the default employee only if this login does not exist yet.
     # The "?" is a placeholder: sqlite3 safely inserts the value for us.
     # This protects against SQL injection (never build SQL with + or f-strings!).
@@ -226,17 +286,20 @@ CLIENT_COLUMNS = "client_id, iin, full_name, birth_date, phone, address, email, 
 def create_client(iin, full_name, birth_date, phone, address, email, password,
                   marital_status, created_at):
     conn = get_connection()
-    cursor = conn.execute(
-        """INSERT INTO clients (iin, full_name, birth_date, phone, address, email,
-                                password_hash, marital_status, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (iin, full_name, birth_date, phone, address, email,
-         hash_password(password), marital_status, created_at),
-    )
-    conn.commit()
-    new_id = cursor.lastrowid  # lastrowid = the id SQLite just gave to the new row
-    conn.close()
-    return new_id
+    try:
+        cursor = conn.execute(
+            """INSERT INTO clients (iin, full_name, birth_date, phone, address, email,
+                                    password_hash, marital_status, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (iin, full_name, birth_date, phone, address, email,
+             hash_password(password), marital_status, created_at),
+        )
+        conn.commit()
+        return cursor.lastrowid  # lastrowid = the id SQLite just gave to the new row
+    finally:
+        # Also after a duplicate IIN/e-mail (IntegrityError): an unclosed connection keeps the
+        # failed transaction open and can lock the database file for other requests.
+        conn.close()
 
 
 def get_clients():
@@ -259,6 +322,50 @@ def get_client_login(email):
     row = conn.execute("SELECT client_id, password_hash FROM clients WHERE email = ?", (email,)).fetchone()
     conn.close()
     return row
+
+
+def find_client_id(identifier):
+    """Password reset: the client_id for an e-mail, a phone or an IIN, or None.
+    Phone numbers are compared by their last 10 digits (+7 701 123 45 67 == 87011234567)."""
+    text = str(identifier or "").strip()
+    if not text or len(text) > 120:
+        return None
+    conn = get_connection()
+    try:
+        if "@" in text:
+            row = conn.execute("SELECT client_id FROM clients WHERE email = ?", (text.lower(),)).fetchone()
+            return row["client_id"] if row else None
+        digits = "".join(ch for ch in text if ch.isdigit())
+        if len(digits) == 12 and text.isdigit():
+            row = conn.execute("SELECT client_id FROM clients WHERE iin = ?", (digits,)).fetchone()
+            if row:
+                return row["client_id"]
+        if len(digits) >= 10:
+            for row in conn.execute("SELECT client_id, phone FROM clients WHERE phone IS NOT NULL"):
+                stored = "".join(ch for ch in str(row["phone"]) if ch.isdigit())
+                if len(stored) >= 10 and stored[-10:] == digits[-10:]:
+                    return row["client_id"]
+        return None
+    finally:
+        conn.close()
+
+
+def set_client_password(client_id, password, changed_at):
+    """New password (hashed) + the time of the change: login tokens issued before it stop working."""
+    conn = get_connection()
+    cursor = conn.execute("UPDATE clients SET password_hash = ?, password_changed_at = ? WHERE client_id = ?",
+                          (hash_password(password), int(changed_at), client_id))
+    conn.commit()
+    conn.close()
+    return cursor.rowcount == 1
+
+
+def get_password_changed_at(client_id):
+    """Unix time of the last password reset, or None (never reset / no such client)."""
+    conn = get_connection()
+    row = conn.execute("SELECT password_changed_at FROM clients WHERE client_id = ?", (client_id,)).fetchone()
+    conn.close()
+    return row["password_changed_at"] if row else None
 
 
 def delete_client(client_id):

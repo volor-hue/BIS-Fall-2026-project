@@ -218,7 +218,7 @@ def create_router():
         if client is None:
             return RedirectResponse("/login", status_code=303)
         return templates.TemplateResponse(request, "face.html",
-                                          {"client": client, "user_name": client["full_name"],
+                                          {"client": client, "user_name": client["full_name"], "user_role": "client",
                                            "enrolled": bool(storage.get_references(client_id))})
 
     return router

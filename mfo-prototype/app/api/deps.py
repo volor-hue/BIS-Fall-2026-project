@@ -4,6 +4,8 @@
 #
 #   authenticate / require_user   a valid JWT (Bearer header or the access_token cookie), else 401
 #   require_employee              only employees, a client gets 403
+#   require_admin                 only employees with role "admin" (credit_officer gets 403)
+#   session_revoked               a client token issued BEFORE a password reset is refused
 #   ensure_own_client             a client only touches their own data, else 403
 #   client_filter                 list endpoints: a client always sees only their own rows
 #
@@ -29,10 +31,27 @@ def request_token(request):
     return request.cookies.get(security.COOKIE_NAME)
 
 
+def session_revoked(payload):
+    """True for a client token issued before the client's last password reset
+    (POST /api/auth/password-reset/complete): "log out everywhere" after a reset.
+    iat has whole seconds, so a token from the SAME second as the reset is refused too
+    (safe side: at worst the client logs in once more a second later)."""
+    if payload.get("role") != "client":
+        return False
+    changed_at = database.get_password_changed_at(payload["uid"])
+    return changed_at is not None and int(payload.get("iat", 0)) <= int(changed_at)
+
+
 def current_client_id(request):
     # Who is logged in is taken ONLY from a JWT signed by the server.
-    # An edited or expired token gives None, so the user is sent back to /login.
-    return security.user_from_token(request_token(request), "client")
+    # An edited or expired token, or a token from before a password reset, gives None -> /login.
+    try:
+        payload = security.decode_token(request_token(request))
+    except security.TokenError:
+        return None
+    if payload["role"] != "client" or session_revoked(payload):
+        return None
+    return payload["uid"]
 
 
 def current_employee_id(request):
@@ -71,6 +90,8 @@ def authenticate(request, token):
         exists = database.get_client(payload["uid"]) is not None
     if not exists:
         raise _unauthorized("User no longer exists")
+    if session_revoked(payload):
+        raise _unauthorized("Session ended after a password change. Please log in again.")
     return payload
 
 
@@ -83,6 +104,15 @@ def require_employee(user: dict = Depends(require_user)):
     # Dependency: only employees, a client gets 403.
     if user["role"] != "employee":
         raise HTTPException(403, "Only employees can do this")
+    return user
+
+
+def require_admin(user: dict = Depends(require_employee)):
+    # Dependency: only the "admin" role (deleting clients, resetting biometrics).
+    # A credit_officer works with applications, loans and support, but cannot do these.
+    employee = database.get_employee(user["uid"])
+    if employee is None or employee["role"] != "admin":
+        raise HTTPException(403, "Only an administrator can do this")
     return user
 
 
