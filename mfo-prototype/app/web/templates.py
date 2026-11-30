@@ -4,6 +4,7 @@
 from fastapi.templating import Jinja2Templates
 
 from app.core import config
+from app.repayment_rules import rules
 from app.web import i18n
 
 templates = Jinja2Templates(directory=config.TEMPLATES_DIR)
@@ -37,3 +38,18 @@ def money(amount):
 
 
 templates.env.filters["money"] = money
+
+
+# "Repayment rules" block of the client dashboard (dashboard.html): the numbers come from
+# app/repayment_rules/rules.py, so the page always says what the code really does (BR-1...BR-5).
+EXAMPLE_PAYMENT, EXAMPLE_DAYS = 10000, 10
+
+
+def repayment_rules_info():
+    example_penalty = rules.penalty_for(EXAMPLE_PAYMENT, EXAMPLE_DAYS)
+    return {"rate": f"{rules.PENALTY_RATE_PER_DAY * 100:g}", "cap": f"{rules.PENALTY_CAP_SHARE * 100:g}",
+            "example_amount": money(EXAMPLE_PAYMENT), "example_days": EXAMPLE_DAYS,
+            "example_penalty": money(example_penalty), "example_total": money(EXAMPLE_PAYMENT + example_penalty)}
+
+
+templates.env.globals["repayment_rules"] = repayment_rules_info()
