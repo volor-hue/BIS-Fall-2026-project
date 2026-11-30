@@ -14,9 +14,9 @@
 |---|---|---|
 | 24B031064 | [Fankemp](https://github.com/Fankemp) | Architecture & Security: request/audit logging and rate limits, JWT authentication, split of the app into layers (api / web / services / db / core), frontend base (Tailwind theme, RU/KZ, new login, client and employee pages), `docs/FRONTEND.md` |
 | 24B031890 | [dantemustd1e](https://github.com/dantemustd1e) | Application & Development. **Backend (Python + FastAPI):** ~30 REST API endpoints and their business logic: support tickets and the admin support queue, client card edit with reason / masked history / ticket reply, admin search (name / ID / IIN / phone / e-mail) and admin-only actions, payments (saved cards with Luhn check, PayPal / Kaspi QR / WeChat Pay demos), password reset by face, client profile, English and Chinese UI (i18n on top of RU/KZ), seed data and `.env.example`. **Face CV:** open-source OpenCV YuNet + SFace models (OpenCV Zoo) integrated into the backend: biometric registration, liveness by head turns, `face_token` gate for loan applications. **Frontend:** Tulpar theme, all pages on the Tulpar layout in 4 languages, `/profile`, `/support/my`, the 4 admin pages, payment window and camera hints |
-| 24B031863 | [volor-hue](https://github.com/volor-hue) | Data & Database. Repository owner. First prototype (FastAPI + sqlite3: clients, applications, loans, repayments, approval rules), Telegram bot and staff client search in the bot (`/find`), dark theme, charts, repayment progress bar and empty states (PR #4) |
+| 24B031863 | [volor-hue](https://github.com/volor-hue) | Data & Database. Repository owner. First prototype (FastAPI + sqlite3: clients, applications, loans, repayments, approval rules), Telegram bot and staff client search in the bot (`/find`), `run.py` launcher with one shared database path, live deploy on his VPS (systemd, nginx, HTTPS), dark theme, charts, repayment progress bar and empty states (PR #4) |
 | 24B031771 | [nurdqulet](https://github.com/nurdqulet) | Systems analysis & requirements: repayment rules (overdue status, late penalty, early payoff) and their block on the client dashboard, ERD of the real database (`src/docs/ERD.md`), error pages 404 / 403 / 500, Kazakh proofreading, mobile fixes |
-| 24B031820 | [IssabekovGalymzhan](https://github.com/IssabekovGalymzhan) | Testing: tests, test plan and test report (`src/docs/TEST_PLAN.md`, `TEST_REPORT.md`), portfolio analytics and its empty-database fix, negative API tests, Windows patch |
+| 24B031820 | [IssabekovGalymzhan](https://github.com/IssabekovGalymzhan) | Testing, analytics and integration: test plan and test report (`src/docs/TEST_PLAN.md`, `TEST_REPORT.md`), boundary tests (500 000 KZT, 40% of income, age 18), negative API tests, site / Telegram bot consistency tests, portfolio analytics and its empty-database fix, Windows patch |
 
 ## What the system does
 
@@ -68,9 +68,9 @@ Demo accounts (demo only, not real passwords):
 
 | Role | Login | Password |
 |---|---|---|
-| Admin | `admin` | `admin123` |
-| Credit officer | `officer` | `officer123` |
-| Client | e-mail from `seed/demo_data.json`, e.g. `nurbek.demo@example.kz` | `demo1234` |
+| Admin | `admin` | `admin123` (demo only) |
+| Credit officer | `officer` | `officer123` (demo only) |
+| Client | e-mail from `seed/demo_data.json`, e.g. `nurbek.demo@example.kz` | `demo1234` (demo only) |
 
 Seed clients have no face data: to try the loan flow, register a new client with the webcam on `/register`.
 More: [`src/README_RUN.md`](src/README_RUN.md), [`README_TELEGRAM.md`](src/README_TELEGRAM.md).
@@ -84,7 +84,7 @@ More: [`src/README_RUN.md`](src/README_RUN.md), [`README_TELEGRAM.md`](src/READM
 | Search | ✅ Works: by full name, client ID, IIN, phone, e-mail (any case, Kazakh/Cyrillic letters); IIN masked in results | `app/db/search.py`, `/admin/search`, `GET /api/search?q=` |
 | Admin panel | ✅ Works: 4 pages (statistics, search + client card, applications, support), roles admin / credit_officer | `app/web/pages.py`, `app/web/templates/admin_*.html`, `app/api/admin.py` |
 
-Tests: **462 passed, 2 xfailed** (`python -m pytest -q` on a clean clone of `main` ed1aa5c, 30.11.2026).
+Tests: **462 passed, 2 xfailed** (`python -m pytest -q` on a clean clone of `main` 27a95c9 (after the rename to `src/`), 30.11.2026).
 
 ## Documents
 

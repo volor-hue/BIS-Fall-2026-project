@@ -25,6 +25,7 @@ rectangle "Tulpar microfinance IS" {
   usecase "View portfolio statistics" as UC15
   usecase "Delete client / reset biometrics" as UC16
   usecase "Link Telegram, get notices" as UC17
+  usecase "Employee log in" as UC18
   usecase "Verify face (match + liveness)" as FACE
 }
 Client --> UC2
@@ -40,7 +41,7 @@ Guest --> UC1
 Guest --> UC3
 Guest --> UC9
 Guest --> UC10
-Officer --> UC2
+Officer --> UC18
 Officer --> UC11
 Officer --> UC12
 Officer --> UC13

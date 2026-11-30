@@ -23,12 +23,12 @@ end of the use-case section (and in `docs/src/use_case.puml`), so it can be edit
 | Admin | A credit officer with extra rights: delete a client, reset biometrics, change IIN |
 | Telegram bot | External system: notices to linked clients, `/find` for staff |
 
-### Use cases (17 + 1 included)
+### Use cases (18 + 1 included)
 
 | # | Use case | Actors | Where in the code (`src/`) |
 |---|---|---|---|
 | UC1 | Register with face biometrics | Guest | `/register`, `app/api/auth.py`, `app/face_auth/` |
-| UC2 | Log in (JWT) | Client, Credit officer, Admin | `/login`, `app/core/security.py` |
+| UC2 | Log in (JWT) | Client | `/login`, `app/core/security.py` |
 | UC3 | Reset password by face | Guest | `/forgot-password`, `app/api/password_reset.py` |
 | UC4 | Apply for a loan | Client | `POST /api/applications`, `app/face_auth/gate.py` |
 | UC5 | View loans and repayment schedule | Client | `/dashboard`, `app/api/loans.py` |
@@ -44,6 +44,7 @@ end of the use-case section (and in `docs/src/use_case.puml`), so it can be edit
 | UC15 | View portfolio statistics | Credit officer | `/admin`, `GET /api/analytics/portfolio` |
 | UC16 | Delete client / reset biometrics | Admin | `app/api/admin.py` |
 | UC17 | Link Telegram, get notices | Client, Telegram bot | `bot/` |
+| UC18 | Employee log in | Credit officer, Admin | `/login`, `app/web/pages.py` |
 | (incl.) | Verify face (match + liveness turns), «include» of UC1, UC3, UC4 | — | `app/face_auth/service.py`, `liveness.py` |
 
 ### Source (PlantUML)
@@ -76,6 +77,7 @@ rectangle "Tulpar microfinance IS" {
   usecase "View portfolio statistics" as UC15
   usecase "Delete client / reset biometrics" as UC16
   usecase "Link Telegram, get notices" as UC17
+  usecase "Employee log in" as UC18
   usecase "Verify face (match + liveness)" as FACE
 }
 Client --> UC2
@@ -91,7 +93,7 @@ Guest --> UC1
 Guest --> UC3
 Guest --> UC9
 Guest --> UC10
-Officer --> UC2
+Officer --> UC18
 Officer --> UC11
 Officer --> UC12
 Officer --> UC13
