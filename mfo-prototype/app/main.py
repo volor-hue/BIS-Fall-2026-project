@@ -96,17 +96,47 @@ def service_error(request: Request, exc: ServiceError):
     return JSONResponse({"detail": translated(request, exc.detail)}, status_code=exc.status_code)
 
 
+# Error pages (templates/error.html): only for a person in a browser who opened a PAGE.
+# Programs (/api/*, /docs, Swagger, files in /static) keep the JSON / plain answer.
+NOT_PAGES = ("/api/", "/static/", "/docs", "/redoc", "/openapi.json")
+ERROR_PAGES = {404: "404", 403: "403", 500: "500"}  # any other code -> the general "other" texts
+
+
+def wants_error_page(request: Request):
+    path = request.url.path
+    if path.startswith(NOT_PAGES):
+        return False
+    return "text/html" in request.headers.get("accept", "")
+
+
+def error_page(request: Request, status_code, headers=None):
+    kind = ERROR_PAGES.get(status_code, "other")
+    return templates.TemplateResponse(request, "error.html", {"code": status_code, "kind": kind},
+                                      status_code=status_code, headers=headers)
+
+
 async def http_error(request: Request, exc: StarletteHTTPException):
     # Every HTTPException (401/403/404/400...): FastAPI's normal answer (headers kept), text translated on request.
+    if wants_error_page(request):
+        return error_page(request, exc.status_code, headers=exc.headers)
     detail = translated(request, exc.detail)
     if detail is not exc.detail:
         exc = StarletteHTTPException(exc.status_code, detail, headers=exc.headers)
     return await http_exception_handler(request, exc)
 
 
+def server_error(request: Request, exc: Exception):
+    # The code crashed (the traceback is already in logs/app.log, see log_requests below):
+    # a browser gets the 500 page, a program gets JSON. The error itself is never shown to the user.
+    if wants_error_page(request):
+        return error_page(request, 500)
+    return JSONResponse({"detail": translated(request, "Internal Server Error")}, status_code=500)
+
+
 app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded)
 app.add_exception_handler(ServiceError, service_error)
 app.add_exception_handler(StarletteHTTPException, http_error)
+app.add_exception_handler(Exception, server_error)
 
 
 # ============================================================

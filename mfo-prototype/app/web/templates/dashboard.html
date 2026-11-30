@@ -78,6 +78,23 @@
           <tbody id="schedule"></tbody>
         </table>
       </div>
+      <!-- Repayment rules in plain words (BR-1...BR-5, docs/REPAYMENT_RULES.md). The numbers come from
+           app/repayment_rules/rules.py through templates.py (repayment_rules), not typed by hand. -->
+      {%- set rr = repayment_rules %}
+      {%- set rate = rr.rate if lang() in ["en", "zh"] else rr.rate|replace(".", ",") %}
+      <details id="repayment-rules" class="card">
+        <summary class="cursor-pointer font-semibold text-accent">{{ t("rules.title") }}
+          <span class="mt-1 block text-sm font-medium text-muted">{{ t("rules.summary") }}</span></summary>
+        <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm">
+          <li>{{ t("rules.overdue", status=t("status.Overdue")) }}</li>
+          <li>{{ t("rules.penalty", rate=rate, cap=rr.cap) }}</li>
+          <li>{{ t("rules.pay_overdue") }}</li>
+          <li>{{ t("rules.payoff") }}</li>
+          <li>{{ t("rules.payoff_blocked") }}</li>
+        </ol>
+        <p class="mt-3 text-xs text-muted" id="repayment-rules-example">{{ t("rules.example", amount=rr.example_amount,
+          days=rr.example_days, penalty=rr.example_penalty, total=rr.example_total) }}</p>
+      </details>
       <!-- Early payoff (app/repayment_rules/): pay only the remaining principal and close the loan. -->
       <div id="payoff-box" class="card"></div>
     </section>
@@ -288,6 +305,10 @@ document.querySelectorAll("[data-logo]").forEach(el => el.innerHTML = logo(el.da
 // 4) "Pay" opens the payment window: choose card / PayPal / Kaspi QR, then the server marks it Paid.
 //    The default card is preselected. Everything is a DEMO (no real bank, PayPal or Kaspi call).
 const payModal = document.getElementById("pay-modal");
+// The window lives inside <main class="relative z-10">, so its z-50 counted only inside <main> and the round
+// support button (.fab, z-40 in <body>) covered "Pay" on a phone. Moved to <body>, the window is above everything.
+document.body.appendChild(payModal);
+let payOpener = null;   // the button that opened the window: keyboard focus goes back to it on close
 const payError = document.getElementById("pay-error");
 const payConfirm = document.getElementById("pay-confirm");
 // qrRefs: the shown QR of each method ({kaspi_qr: ref, wechat_pay: ref}); a QR is one-time and for ONE payment.
@@ -307,6 +328,7 @@ const jsonPost = (body) => ({ method: "POST", headers: { "Content-Type": "applic
 
 async function pay(paymentId, amount, payoffLoanId = null) {
   // payoffLoanId = early payoff of the whole loan (app/repayment_rules/). A QR (Kaspi, WeChat) is only for one payment.
+  payOpener = document.activeElement;
   payState = { paymentId, amount, method: "card", cards: [], cardId: null, qrRefs: {}, payoffLoanId };
   Object.keys(QR_METHODS).forEach(m => show(payModal.querySelector(`[data-method=${m}]`), !payoffLoanId));
   document.getElementById("pay-title").textContent =
@@ -326,6 +348,7 @@ async function pay(paymentId, amount, payoffLoanId = null) {
 
 function closePay() {
   show(payModal, false);
+  if (payOpener && document.contains(payOpener)) payOpener.focus();
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !payModal.classList.contains("hidden")) closePay(); });
 payModal.addEventListener("click", (e) => { if (e.target === payModal) closePay(); });   // click outside the window
