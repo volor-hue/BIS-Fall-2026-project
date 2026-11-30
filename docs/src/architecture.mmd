@@ -1,0 +1,31 @@
+flowchart LR
+    subgraph Browser["Browser (client / employee)"]
+        UI["Jinja2 pages + Tailwind CSS<br/>app.js, webcam frames<br/>RU / KZ / EN / ZH"]
+    end
+    TG["Telegram app"]
+    subgraph Server["FastAPI backend (Python, uvicorn)"]
+        WEB["app/web<br/>pages, i18n"]
+        API["app/api<br/>REST + JWT + rate limits"]
+        SVC["app/services<br/>loans, approval, support,<br/>profile, client edit, analytics"]
+        FACE["app/face_auth<br/>YuNet + SFace (OpenCV),<br/>liveness, face_token"]
+        PAY["app/payments<br/>cards (Luhn), PayPal mock,<br/>Kaspi QR / WeChat mock"]
+        RR["app/repayment_rules<br/>overdue, penalty, early payoff"]
+        LOG["app/core<br/>config, security, audit log"]
+    end
+    BOT["bot/ (aiogram 3)<br/>client notices, staff /find"]
+    DB[("SQLite mfo.db<br/>25 tables")]
+
+    UI -- "HTTPS: HTML forms, JSON (fetch)" --> WEB
+    UI -- "JSON + Bearer JWT" --> API
+    WEB --> SVC
+    API --> SVC
+    API --> FACE
+    API --> PAY
+    API --> RR
+    SVC --> DB
+    FACE --> DB
+    PAY --> DB
+    RR --> DB
+    LOG -.-> API
+    TG <--> BOT
+    BOT --> DB

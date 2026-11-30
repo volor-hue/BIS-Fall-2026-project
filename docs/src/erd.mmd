@@ -1,0 +1,244 @@
+erDiagram
+    CLIENTS ||--o{ EMPLOYMENT : has
+    CLIENTS ||--o{ DOCUMENTS : uploads
+    CLIENTS ||--o{ LOAN_APPLICATIONS : submits
+    EMPLOYEES |o--o{ LOAN_APPLICATIONS : reviews
+    LOAN_APPLICATIONS ||--o{ CLIENT_CHECKS : gets
+    LOAN_APPLICATIONS ||--o| LOANS : becomes
+    LOANS ||--o{ REPAYMENTS : has
+    REPAYMENTS ||--o| REPAYMENT_PENALTIES : "late fee"
+    LOANS ||--o| EARLY_PAYOFFS : "closed early"
+    EARLY_PAYOFFS ||--o{ EARLY_PAYOFF_ITEMS : covers
+    REPAYMENTS ||--o| EARLY_PAYOFF_ITEMS : "in payoff"
+    REPAYMENTS ||--o{ PAYMENT_TRANSACTIONS : "paid by"
+    REPAYMENTS ||--o{ KASPI_QR_SESSIONS : "QR for"
+    CLIENTS ||--o{ PAYMENT_CARDS : saves
+    CLIENTS ||--o{ FACE_REFERENCES : "face vectors"
+    CLIENTS ||--o{ FACE_TOKENS : "gets token"
+    CLIENTS ||--o{ FACE_CHALLENGES : "liveness"
+    CLIENTS ||--o{ PASSWORD_RESETS : "reset by face"
+    CLIENTS ||--o{ SUPPORT_TICKETS : opens
+    EMPLOYEES |o--o{ SUPPORT_TICKETS : handles
+    SUPPORT_TICKETS ||--o{ SUPPORT_REPLIES : has
+    EMPLOYEES |o--o{ SUPPORT_REPLIES : writes
+    CLIENTS ||--o{ CLIENT_CHANGES : "history"
+    EMPLOYEES |o--o{ CLIENT_CHANGES : "made by"
+    CLIENTS ||--o| TELEGRAM_LINKS : "linked to"
+    CLIENTS ||--o{ TELEGRAM_PAIRING_CODES : "pairing code"
+
+    CLIENTS {
+        int client_id PK
+        text iin UK
+        text full_name
+        text birth_date
+        text phone
+        text address
+        text email UK
+        text password_hash
+        text marital_status
+        text created_at
+        int password_changed_at
+        text lang
+    }
+    EMPLOYEES {
+        int employee_id PK
+        text full_name
+        text role "admin / credit_officer"
+        text login UK
+        text password_hash
+    }
+    EMPLOYMENT {
+        int employment_id PK
+        int client_id FK
+        text employer_name
+        text position
+        real monthly_income
+    }
+    DOCUMENTS {
+        int document_id PK
+        int client_id FK
+        text doc_type
+        text file_path
+        text file_hash
+    }
+    LOAN_APPLICATIONS {
+        int application_id PK
+        int client_id FK
+        int employee_id FK
+        real requested_amount
+        int term_months
+        text purpose
+        text status
+        text approval_type "Auto / Manual"
+        text created_at
+    }
+    CLIENT_CHECKS {
+        int check_id PK
+        int application_id FK
+        text check_type
+        text result_status
+        text checked_at
+    }
+    LOANS {
+        int loan_id PK
+        int application_id FK,UK
+        real approved_amount
+        real interest_rate
+        text issue_date
+    }
+    REPAYMENTS {
+        int payment_id PK
+        int loan_id FK
+        text due_date
+        real amount_due
+        text status
+    }
+    REPAYMENT_PENALTIES {
+        int payment_id PK,FK
+        int days_overdue
+        real penalty_amount
+        text paid_at
+    }
+    EARLY_PAYOFFS {
+        int payoff_id PK
+        int loan_id FK,UK
+        real principal_paid
+        real scheduled_left
+        text method_detail
+        text paid_by
+        text paid_at
+    }
+    EARLY_PAYOFF_ITEMS {
+        int payment_id PK,FK
+        int payoff_id FK
+    }
+    PAYMENT_CARDS {
+        int card_id PK
+        int client_id FK
+        text holder
+        text brand
+        text last4
+        int exp_month
+        int exp_year
+        int is_default
+        text created_at
+    }
+    PAYMENT_TRANSACTIONS {
+        int id PK
+        int payment_id FK
+        int client_id
+        text method "card/paypal/kaspi_qr/wechat_pay/manual"
+        text method_detail
+        real amount
+        text paid_by
+        text paid_at
+    }
+    KASPI_QR_SESSIONS {
+        int id PK
+        text qr_hash UK
+        int payment_id FK
+        int client_id
+        text provider "kaspi / wechat"
+        real amount
+        text expires_at
+        text used_at
+        text created_at
+    }
+    FACE_REFERENCES {
+        int id PK
+        int client_id FK
+        text kind "front/right/left"
+        text embedding "128-d SFace vector"
+        real yaw
+        text created_at
+    }
+    FACE_TOKENS {
+        int id PK
+        int client_id FK
+        text token_hash UK
+        text expires_at
+        text used_at
+        text created_at
+    }
+    FACE_CHALLENGES {
+        int id PK
+        int client_id FK
+        text challenge_hash UK
+        text steps
+        text anchor
+        text expires_at
+        text used_at
+        text created_at
+    }
+    FACE_ENROLLMENTS {
+        int id PK
+        text challenge_hash UK
+        text steps
+        text status
+        text token_hash
+        text refs
+        text expires_at
+        text created_at
+    }
+    PASSWORD_RESETS {
+        int reset_row_id PK
+        text reset_hash UK
+        int client_id FK
+        text status
+        int attempts
+        text token_hash UK
+        text expires_at
+        text created_at
+    }
+    SUPPORT_TICKETS {
+        int ticket_id PK
+        int client_id FK "NULL = guest"
+        text guest_name
+        text guest_contact
+        text topic
+        text subject
+        text message
+        text status "new/in_progress/closed"
+        int employee_id FK
+        text created_at
+        text updated_at
+    }
+    SUPPORT_REPLIES {
+        int reply_id PK
+        int ticket_id FK
+        text author_role
+        int employee_id FK
+        text message
+        text created_at
+    }
+    CLIENT_CHANGES {
+        int change_id PK
+        int client_id FK
+        text field
+        text old_value
+        text new_value
+        int employee_id FK
+        text reason
+        int ticket_id
+        text changed_at
+    }
+    TELEGRAM_LINKS {
+        int link_id PK
+        int client_id FK,UK
+        int telegram_user_id UK
+        text linked_at
+    }
+    TELEGRAM_PAIRING_CODES {
+        int code_id PK
+        int client_id FK
+        text code_hash UK
+        text created_at
+        text expires_at
+        text consumed_at
+    }
+    TELEGRAM_LINK_ATTEMPTS {
+        int attempt_id PK
+        int telegram_user_id
+        text attempted_at
+        int success
+    }

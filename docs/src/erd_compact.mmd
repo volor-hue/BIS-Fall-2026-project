@@ -1,0 +1,138 @@
+erDiagram
+    CLIENTS ||--o{ EMPLOYMENT : has
+    CLIENTS ||--o{ DOCUMENTS : uploads
+    CLIENTS ||--o{ LOAN_APPLICATIONS : submits
+    EMPLOYEES |o--o{ LOAN_APPLICATIONS : reviews
+    LOAN_APPLICATIONS ||--o{ CLIENT_CHECKS : gets
+    LOAN_APPLICATIONS ||--o| LOANS : becomes
+    LOANS ||--o{ REPAYMENTS : has
+    REPAYMENTS ||--o| REPAYMENT_PENALTIES : "late fee"
+    LOANS ||--o| EARLY_PAYOFFS : "closed early"
+    EARLY_PAYOFFS ||--o{ EARLY_PAYOFF_ITEMS : covers
+    REPAYMENTS ||--o| EARLY_PAYOFF_ITEMS : "in payoff"
+    REPAYMENTS ||--o{ PAYMENT_TRANSACTIONS : "paid by"
+    REPAYMENTS ||--o{ KASPI_QR_SESSIONS : "QR for"
+    CLIENTS ||--o{ PAYMENT_CARDS : saves
+    CLIENTS ||--o{ FACE_REFERENCES : "face vectors"
+    CLIENTS ||--o{ FACE_TOKENS : "gets token"
+    CLIENTS ||--o{ FACE_CHALLENGES : "liveness"
+    CLIENTS ||--o{ PASSWORD_RESETS : "reset by face"
+    CLIENTS ||--o{ SUPPORT_TICKETS : opens
+    EMPLOYEES |o--o{ SUPPORT_TICKETS : handles
+    SUPPORT_TICKETS ||--o{ SUPPORT_REPLIES : has
+    EMPLOYEES |o--o{ SUPPORT_REPLIES : writes
+    CLIENTS ||--o{ CLIENT_CHANGES : "history"
+    EMPLOYEES |o--o{ CLIENT_CHANGES : "made by"
+    CLIENTS ||--o| TELEGRAM_LINKS : "linked to"
+    CLIENTS ||--o{ TELEGRAM_PAIRING_CODES : "pairing code"
+
+    CLIENTS {
+        int client_id PK
+        text iin UK
+        text email UK
+    }
+    EMPLOYEES {
+        int employee_id PK
+        text login UK
+    }
+    EMPLOYMENT {
+        int employment_id PK
+        int client_id FK
+    }
+    DOCUMENTS {
+        int document_id PK
+        int client_id FK
+    }
+    LOAN_APPLICATIONS {
+        int application_id PK
+        int client_id FK
+        int employee_id FK
+    }
+    CLIENT_CHECKS {
+        int check_id PK
+        int application_id FK
+    }
+    LOANS {
+        int loan_id PK
+        int application_id FK,UK
+    }
+    REPAYMENTS {
+        int payment_id PK
+        int loan_id FK
+    }
+    REPAYMENT_PENALTIES {
+        int payment_id PK,FK
+    }
+    EARLY_PAYOFFS {
+        int payoff_id PK
+        int loan_id FK,UK
+    }
+    EARLY_PAYOFF_ITEMS {
+        int payment_id PK,FK
+        int payoff_id FK
+    }
+    PAYMENT_CARDS {
+        int card_id PK
+        int client_id FK
+    }
+    PAYMENT_TRANSACTIONS {
+        int id PK
+        int payment_id FK
+    }
+    KASPI_QR_SESSIONS {
+        int id PK
+        text qr_hash UK
+        int payment_id FK
+    }
+    FACE_REFERENCES {
+        int id PK
+        int client_id FK
+    }
+    FACE_TOKENS {
+        int id PK
+        int client_id FK
+        text token_hash UK
+    }
+    FACE_CHALLENGES {
+        int id PK
+        int client_id FK
+        text challenge_hash UK
+    }
+    FACE_ENROLLMENTS {
+        int id PK
+        text challenge_hash UK
+    }
+    PASSWORD_RESETS {
+        int reset_row_id PK
+        text reset_hash UK
+        int client_id FK
+        text token_hash UK
+    }
+    SUPPORT_TICKETS {
+        int ticket_id PK
+        int client_id FK
+        int employee_id FK
+    }
+    SUPPORT_REPLIES {
+        int reply_id PK
+        int ticket_id FK
+        int employee_id FK
+    }
+    CLIENT_CHANGES {
+        int change_id PK
+        int client_id FK
+        int employee_id FK
+    }
+    TELEGRAM_LINKS {
+        int link_id PK
+        int client_id FK,UK
+        int telegram_user_id UK
+    }
+    TELEGRAM_PAIRING_CODES {
+        int code_id PK
+        int client_id FK
+        text code_hash UK
+    }
+    TELEGRAM_LINK_ATTEMPTS {
+        int attempt_id PK
+    }

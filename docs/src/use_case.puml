@@ -1,0 +1,55 @@
+@startuml
+left to right direction
+actor Client
+actor "Guest\n(not logged in)" as Guest
+actor "Credit officer" as Officer
+actor Admin
+actor "Telegram bot" as Bot <<system>>
+Admin --|> Officer
+
+rectangle "Tulpar microfinance IS" {
+  usecase "Register with face biometrics" as UC1
+  usecase "Log in (JWT)" as UC2
+  usecase "Reset password by face" as UC3
+  usecase "Apply for a loan" as UC4
+  usecase "View loans and schedule" as UC5
+  usecase "Pay: card / PayPal / Kaspi QR / WeChat" as UC6
+  usecase "Early payoff" as UC7
+  usecase "View profile, edit phone / e-mail" as UC8
+  usecase "Write to support, read the dialog" as UC9
+  usecase "Switch language RU/KZ/EN/ZH" as UC10
+  usecase "Approve / reject applications" as UC11
+  usecase "Search clients" as UC12
+  usecase "Answer support tickets" as UC13
+  usecase "Edit client card (history)" as UC14
+  usecase "View portfolio statistics" as UC15
+  usecase "Delete client / reset biometrics" as UC16
+  usecase "Link Telegram, get notices" as UC17
+  usecase "Verify face (match + liveness)" as FACE
+}
+Client --> UC2
+Client --> UC4
+Client --> UC5
+Client --> UC6
+Client --> UC7
+Client --> UC8
+Client --> UC9
+Client --> UC10
+Client --> UC17
+Guest --> UC1
+Guest --> UC3
+Guest --> UC9
+Guest --> UC10
+Officer --> UC2
+Officer --> UC11
+Officer --> UC12
+Officer --> UC13
+Officer --> UC14
+Officer --> UC15
+Admin --> UC16
+UC17 <-- Bot
+UC12 <-- Bot
+UC1 ..> FACE : <<include>>
+UC3 ..> FACE : <<include>>
+UC4 ..> FACE : <<include>>
+@enduml

@@ -88,6 +88,15 @@ Tests: **462 passed, 2 xfailed** (`python -m pytest -q` on a clean clone of `mai
 
 ## Documents
 
+End-term project documents (folder [`docs/`](docs/)):
+
+- Aim and objectives: [`docs/aim_objectives.md`](docs/aim_objectives.md)
+- Competitor analysis and SWOT: [`docs/competitors_swot.md`](docs/competitors_swot.md)
+- Use-case and ER diagrams: [`docs/diagrams.md`](docs/diagrams.md) (pictures: [`use_case.png`](docs/use_case.png), [`erd.png`](docs/erd.png))
+- How we used AI: [`AI_USAGE.md`](AI_USAGE.md)
+
+Technical docs:
+
 - Architecture: [`mfo-prototype/docs/ARCHITECTURE.md`](mfo-prototype/docs/ARCHITECTURE.md)
 - ER diagram of the real database: [`mfo-prototype/docs/ERD.md`](mfo-prototype/docs/ERD.md)
 - Face check: [`mfo-prototype/docs/FACE_AUTH_RU.md`](mfo-prototype/docs/FACE_AUTH_RU.md)
@@ -99,6 +108,8 @@ Tests: **462 passed, 2 xfailed** (`python -m pytest -q` on a clean clone of `mai
 
 ```
 README.md            this file
+AI_USAGE.md          how we used AI tools
+docs/                aim_objectives.md, competitors_swot.md, diagrams.md (+ PNG/SVG pictures, src/ diagram sources)
 mfo-prototype/       source code (our src/)
   app/               FastAPI app: api/, web/, services/, db/, core/, face_auth/, payments/, repayment_rules/
   bot/               Telegram bot
