@@ -91,7 +91,7 @@
 Даты можно «перемотать» переменной `MFO_TODAY`, ждать месяц не нужно:
 
 ```powershell
-cd mfo-prototype
+cd src
 $env:MFO_TODAY = "2027-02-05"     # «сегодня» = 5 февраля 2027
 python run.py --web-only
 ```
@@ -106,7 +106,7 @@ python run.py --web-only
 ## 7. Тесты
 
 ```powershell
-cd mfo-prototype
+cd src
 python -m pytest tests/test_repayment_rules.py -v
 ```
 

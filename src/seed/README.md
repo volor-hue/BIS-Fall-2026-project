@@ -1,7 +1,7 @@
 # seed/ — демо-данные для защиты
 
 ```bash
-cd mfo-prototype
+cd src
 python seed/seed_demo.py            # в mfo.db (или в файл из MFO_DB); повторный запуск ничего не дублирует
 python seed/seed_demo.py --reset    # удалить базу и создать заново (ТОЛЬКО для демо!)
 python seed/seed_demo.py --db /tmp/demo.db

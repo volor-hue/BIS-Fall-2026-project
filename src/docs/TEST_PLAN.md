@@ -1,7 +1,7 @@
 # Тест-план: Microfinance IS
 
 Ответственный: Issabekov Galymzhan (Testing, Analytics & Integration).
-Версия прототипа: ветка `main` после добавления JWT-авторизации, проверки лица и платежей (папка `mfo-prototype/`).
+Версия прототипа: ветка `main` после добавления JWT-авторизации, проверки лица и платежей (папка `src/`).
 
 ## 1. Цель и объём
 
@@ -19,7 +19,7 @@ Python 3.12, зависимости из `requirements.txt`. Тесты испо
 папку логов (`tests/conftest.py`), боевой `mfo.db` не затрагивается.
 
 ```
-cd mfo-prototype
+cd src
 pip install -r requirements.txt
 pytest                                   # все тесты
 pytest tests/test_boundaries.py -v       # одна группа

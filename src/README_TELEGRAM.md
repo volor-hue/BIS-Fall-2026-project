@@ -13,7 +13,7 @@
 
 Обновление не требует новой базы и нового токена. Оставьте свои `mfo.db` и `.env`. В `.env` уже должен быть `TELEGRAM_BOT_TOKEN`. Строку с токеном не перезаписывайте.
 
-Из каталога `mfo-prototype`, в том же виртуальном окружении, где стоят зависимости:
+Из каталога `src`, в том же виртуальном окружении, где стоят зависимости:
 
 ```bash
 python run.py
@@ -79,8 +79,8 @@ MFO_TELEGRAM_STAFF_IDS=100000001
 Сайт читает переменную в момент импорта `app/core/config.py`. Бот и `bot/operator_cli.py` перед работой читают окружение и файл `.env` (уже заданная переменная процесса важнее файла).
 
 ```bash
-cd mfo-prototype
-export MFO_DB="/absolute/path/to/mfo-prototype/mfo.db"
+cd src
+export MFO_DB="/absolute/path/to/src/mfo.db"
 ```
 
 Таблицы Telegram создаёт тот же `database.init_db()` при старте сайта или бота. Повторный запуск безопасен для уже заполненной базы: `CREATE TABLE IF NOT EXISTS`, строки клиентов и заявок не удаляются. Отдельной второй базы нет.
@@ -108,7 +108,7 @@ export MFO_DB="/absolute/path/to/mfo-prototype/mfo.db"
 Нужен Python 3.10+ (проверка этой сборки — Python 3.12.3). Зависимости закреплены в `requirements.txt`: FastAPI `0.162.2`, uvicorn `0.54.0`, Jinja2 `3.1.6`, python-multipart `0.0.33`, Pydantic `2.13.5`, pytest `9.2.0`, httpx `0.28.1`, aiogram `3.31.0`. aiogram сам ставит aiohttp.
 
 ```bash
-cd mfo-prototype
+cd src
 python3 -m venv venv
 source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
@@ -118,14 +118,14 @@ export MFO_DB="$(pwd)/mfo.db"     # лучше абсолютный путь, к
 Сайт (как в `README_RUN.md`), в первом терминале:
 
 ```bash
-export MFO_DB="/absolute/path/to/mfo-prototype/mfo.db"
+export MFO_DB="/absolute/path/to/src/mfo.db"
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 Бот, во втором терминале, с тем же `MFO_DB` и токеном в `.env` или в окружении:
 
 ```bash
-export MFO_DB="/absolute/path/to/mfo-prototype/mfo.db"
+export MFO_DB="/absolute/path/to/src/mfo.db"
 python -m bot
 ```
 
@@ -137,7 +137,7 @@ python -m bot
 2. На машине с базой, не через сайт:
 
 ```bash
-export MFO_DB="/absolute/path/to/mfo-prototype/mfo.db"
+export MFO_DB="/absolute/path/to/src/mfo.db"
 python -m bot.operator_cli issue --client-id 1
 ```
 
@@ -183,7 +183,7 @@ python -m bot.operator_cli unlink --client-id 1
 
 ## Тесты
 
-Из каталога `mfo-prototype` при активированном venv:
+Из каталога `src` при активированном venv:
 
 ```bash
 pytest

@@ -15,8 +15,8 @@
 | 24B031064 | [Fankemp](https://github.com/Fankemp) | Architecture & Security: request/audit logging and rate limits, JWT authentication, split of the app into layers (api / web / services / db / core), frontend base (Tailwind theme, RU/KZ, new login, client and employee pages), `docs/FRONTEND.md` |
 | 24B031890 | [dantemustd1e](https://github.com/dantemustd1e) | Application & Development. **Backend (Python + FastAPI):** ~30 REST API endpoints and their business logic: support tickets and the admin support queue, client card edit with reason / masked history / ticket reply, admin search (name / ID / IIN / phone / e-mail) and admin-only actions, payments (saved cards with Luhn check, PayPal / Kaspi QR / WeChat Pay demos), password reset by face, client profile, English and Chinese UI (i18n on top of RU/KZ), seed data and `.env.example`. **Face CV:** open-source OpenCV YuNet + SFace models (OpenCV Zoo) integrated into the backend: biometric registration, liveness by head turns, `face_token` gate for loan applications. **Frontend:** Tulpar theme, all pages on the Tulpar layout in 4 languages, `/profile`, `/support/my`, the 4 admin pages, payment window and camera hints |
 | 24B031863 | [volor-hue](https://github.com/volor-hue) | Data & Database. Repository owner. First prototype (FastAPI + sqlite3: clients, applications, loans, repayments, approval rules), Telegram bot and staff client search in the bot (`/find`), dark theme, charts, repayment progress bar and empty states (PR #4) |
-| 24B031771 | [nurdqulet](https://github.com/nurdqulet) | Systems analysis & requirements: repayment rules (overdue status, late penalty, early payoff) and their block on the client dashboard, ERD of the real database (`mfo-prototype/docs/ERD.md`), error pages 404 / 403 / 500, Kazakh proofreading, mobile fixes |
-| 24B031820 | [IssabekovGalymzhan](https://github.com/IssabekovGalymzhan) | Testing: tests, test plan and test report (`mfo-prototype/docs/TEST_PLAN.md`, `TEST_REPORT.md`), portfolio analytics and its empty-database fix, negative API tests, Windows patch |
+| 24B031771 | [nurdqulet](https://github.com/nurdqulet) | Systems analysis & requirements: repayment rules (overdue status, late penalty, early payoff) and their block on the client dashboard, ERD of the real database (`src/docs/ERD.md`), error pages 404 / 403 / 500, Kazakh proofreading, mobile fixes |
+| 24B031820 | [IssabekovGalymzhan](https://github.com/IssabekovGalymzhan) | Testing: tests, test plan and test report (`src/docs/TEST_PLAN.md`, `TEST_REPORT.md`), portfolio analytics and its empty-database fix, negative API tests, Windows patch |
 
 ## What the system does
 
@@ -47,12 +47,12 @@ Contacts (demo): tulparcredit@gmail.com, +7 (700) 000-00-00 (demo number).
 
 **Live demo:** [https://162-35-43-103.sslip.io](https://162-35-43-103.sslip.io) (opens the login page). The web app and the Telegram bot are deployed on the team's Ubuntu VPS behind nginx with HTTPS.
 
-Source root: **`mfo-prototype/`** (this is our `src/` folder, see note below).
+Source root: **`src/`** (the code).
 Requirements: Python 3.12, pip, a webcam for the face check (optional for browsing). No Docker.
 
 ```bash
 git clone https://github.com/volor-hue/BIS-Fall-2026-project.git
-cd BIS-Fall-2026-project/mfo-prototype
+cd BIS-Fall-2026-project/src
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env                                  # Windows: copy .env.example .env
@@ -73,13 +73,13 @@ Demo accounts (demo only, not real passwords):
 | Client | e-mail from `seed/demo_data.json`, e.g. `nurbek.demo@example.kz` | `demo1234` |
 
 Seed clients have no face data: to try the loan flow, register a new client with the webcam on `/register`.
-More: [`mfo-prototype/README_RUN.md`](mfo-prototype/README_RUN.md), [`README_TELEGRAM.md`](mfo-prototype/README_TELEGRAM.md).
+More: [`src/README_RUN.md`](src/README_RUN.md), [`README_TELEGRAM.md`](src/README_TELEGRAM.md).
 
 ## Status of the 4 demo components
 
 | Component | Status | Where |
 |---|---|---|
-| 5+ functions | ✅ Works (12 functions, see list above) | `mfo-prototype/app/api/`, `app/services/`, `app/face_auth/`, `app/payments/`, `app/repayment_rules/` |
+| 5+ functions | ✅ Works (12 functions, see list above) | `src/app/api/`, `app/services/`, `app/face_auth/`, `app/payments/`, `app/repayment_rules/` |
 | Multi-language | ✅ Works: RU / KZ / EN / 中文, switch in the header, 578 texts in each language, API errors translated | `app/web/i18n.py`, `app/web/locales/*.json`, `GET /api/i18n` |
 | Search | ✅ Works: by full name, client ID, IIN, phone, e-mail (any case, Kazakh/Cyrillic letters); IIN masked in results | `app/db/search.py`, `/admin/search`, `GET /api/search?q=` |
 | Admin panel | ✅ Works: 4 pages (statistics, search + client card, applications, support), roles admin / credit_officer | `app/web/pages.py`, `app/web/templates/admin_*.html`, `app/api/admin.py` |
@@ -97,12 +97,12 @@ End-term project documents (folder [`docs/`](docs/)):
 
 Technical docs:
 
-- Architecture: [`mfo-prototype/docs/ARCHITECTURE.md`](mfo-prototype/docs/ARCHITECTURE.md)
-- ER diagram of the real database: [`mfo-prototype/docs/ERD.md`](mfo-prototype/docs/ERD.md)
-- Face check: [`mfo-prototype/docs/FACE_AUTH_RU.md`](mfo-prototype/docs/FACE_AUTH_RU.md)
-- Frontend: [`mfo-prototype/docs/FRONTEND.md`](mfo-prototype/docs/FRONTEND.md)
-- Repayment rules: [`mfo-prototype/docs/REPAYMENT_RULES.md`](mfo-prototype/docs/REPAYMENT_RULES.md)
-- Test plan and report: [`TEST_PLAN.md`](mfo-prototype/docs/TEST_PLAN.md), [`TEST_REPORT.md`](mfo-prototype/docs/TEST_REPORT.md)
+- Architecture: [`src/docs/ARCHITECTURE.md`](src/docs/ARCHITECTURE.md)
+- ER diagram of the real database: [`src/docs/ERD.md`](src/docs/ERD.md)
+- Face check: [`src/docs/FACE_AUTH_RU.md`](src/docs/FACE_AUTH_RU.md)
+- Frontend: [`src/docs/FRONTEND.md`](src/docs/FRONTEND.md)
+- Repayment rules: [`src/docs/REPAYMENT_RULES.md`](src/docs/REPAYMENT_RULES.md)
+- Test plan and report: [`TEST_PLAN.md`](src/docs/TEST_PLAN.md), [`TEST_REPORT.md`](src/docs/TEST_REPORT.md)
 
 ## Repository structure
 
@@ -110,7 +110,7 @@ Technical docs:
 README.md            this file
 AI_USAGE.md          how we used AI tools
 docs/                aim_objectives.md, competitors_swot.md, diagrams.md (+ PNG/SVG pictures, src/ diagram sources)
-mfo-prototype/       source code (our src/)
+src/                 source code
   app/               FastAPI app: api/, web/, services/, db/, core/, face_auth/, payments/, repayment_rules/
   bot/               Telegram bot
   seed/              demo data (seed_demo.py, demo_data.json)

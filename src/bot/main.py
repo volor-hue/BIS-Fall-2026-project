@@ -2,7 +2,7 @@
 # Russian client bot: link with a one-time office code, then read own
 # applications and repayment schedules. Long polling. Token from the environment.
 #
-# Run from the mfo-prototype directory:
+# Run from the src directory:
 #   python -m bot            (or: python run.py --bot-only)
 #
 # There is no HTTP endpoint here. /start arguments are ignored on purpose.

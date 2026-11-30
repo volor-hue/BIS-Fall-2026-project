@@ -25,7 +25,7 @@ end of the use-case section (and in `docs/src/use_case.puml`), so it can be edit
 
 ### Use cases (17 + 1 included)
 
-| # | Use case | Actors | Where in the code (`mfo-prototype/`) |
+| # | Use case | Actors | Where in the code (`src/`) |
 |---|---|---|---|
 | UC1 | Register with face biometrics | Guest | `/register`, `app/api/auth.py`, `app/face_auth/` |
 | UC2 | Log in (JWT) | Client, Credit officer, Admin | `/login`, `app/core/security.py` |
@@ -137,7 +137,7 @@ Notes:
 - Columns without a database FK (checked in code): `payment_transactions.client_id`, `kaspi_qr_sessions.client_id`,
   `client_changes.ticket_id`, `face_enrollments` (no client yet: the face is enrolled before the account exists),
   `telegram_link_attempts.telegram_user_id` (rate limit counter).
-- The same 25 tables with field-by-field notes (in Russian): `mfo-prototype/docs/ERD.md` (by the Systems Analysis member, commit d527c9a).
+- The same 25 tables with field-by-field notes (in Russian): `src/docs/ERD.md` (by the Systems Analysis member, commit d527c9a).
 
 ```mermaid
 erDiagram

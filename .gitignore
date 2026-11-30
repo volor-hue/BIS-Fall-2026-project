@@ -1,4 +1,4 @@
-# Root .gitignore (the app has its own mfo-prototype/.gitignore too).
+# Root .gitignore (the app has its own src/.gitignore too).
 # Secrets and local settings: never commit.
 .env
 .env.*
@@ -15,8 +15,8 @@
 # Face models and any face pictures (biometrics are personal data)
 models/
 *.onnx
-mfo-prototype/uploads/*
-!mfo-prototype/uploads/.gitkeep
+src/uploads/*
+!src/uploads/.gitkeep
 # Python / tools
 __pycache__/
 *.pyc
