@@ -67,7 +67,20 @@
 <div class="alert alert-{{ kind }}" role="{{ 'alert' if kind == 'bad' else 'status' }}">{{ text }}</div>
 {%- endmacro %}
 
-{#- Nothing to show yet (inside a card or a table). -#}
+{#- Nothing to show yet: brand illustration + a short line (same horse as emptyState() in app.js). -#}
 {% macro empty_state(text) -%}
-<p class="py-6 text-center text-sm text-muted">{{ text }}</p>
+<div class="empty-state">
+  <svg class="empty-art" viewBox="0 0 168 120" aria-hidden="true" focusable="false">
+    <rect x="8" y="14" width="152" height="94" rx="20" fill="var(--color-accent-soft)"/>
+    <path d="M22 36h28M22 46h18" stroke="var(--color-brand)" stroke-width="3" stroke-linecap="round"/>
+    <path d="M26 56h20" stroke="var(--color-gold)" stroke-width="3" stroke-linecap="round"/>
+    <path d="M84 72c14-22 40-30 56-18-22 5-34 20-32 34 16-12 32-10 40 2-20 0-34 10-42 24" fill="var(--color-gold)"/>
+    <ellipse cx="76" cy="86" rx="30" ry="15" fill="var(--color-brand)"/>
+    <path d="M98 78c8-8 20-24 14-38-14 12-16 24-12 36" fill="var(--color-accent)"/>
+    <circle cx="116" cy="42" r="8.5" fill="var(--color-accent)"/>
+    <path d="M110 36l6-11 8 9z" fill="var(--color-accent-strong)"/>
+    <path d="M54 98v12M68 100v10M86 100v10M100 96v14" stroke="var(--color-accent-strong)" stroke-width="3.2" stroke-linecap="round"/>
+  </svg>
+  <p class="empty-text">{{ text }}</p>
+</div>
 {%- endmacro %}

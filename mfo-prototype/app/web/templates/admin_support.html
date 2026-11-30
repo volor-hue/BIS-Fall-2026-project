@@ -66,12 +66,12 @@ async function loadTickets() {
   if (ticketStatus) query.set("status", ticketStatus);
   if (ticketTopic) query.set("topic", ticketTopic);
   const tickets = await getJson(`/api/support/tickets?${query}`).catch(() => []);
-  document.getElementById("tickets").innerHTML = tickets.map(tk => `
+  const rows = (Array.isArray(tickets) ? tickets : []).map(tk => `
     <tr class="cursor-pointer ${tk.ticket_id === openTicketId ? "bg-accent-soft" : ""} ${tk.topic === "personal_info" ? "border-l-4 border-gold" : ""}"
         data-topic="${esc(tk.topic)}" onclick="openTicket(${tk.ticket_id})">
       <td class="mono">${tk.ticket_id}</td><td>${esc(t("topic." + tk.topic))}${personalMark(tk)}<br><span class="text-xs text-muted">${esc(tk.subject || "")}</span></td>
-      <td>${fromWhom(tk)}</td><td>${statusChip(tk.status)}<br><span class="text-xs text-muted">${esc(when(tk.updated_at))}</span></td></tr>`).join("")
-    || emptyRow(4, "support.no_tickets");
+      <td>${fromWhom(tk)}</td><td>${statusChip(tk.status)}<br><span class="text-xs text-muted">${esc(when(tk.updated_at))}</span></td></tr>`).join("");
+  setRows("tickets", rows, {art: "inbox", title: t("empty.admin_tickets_title"), text: t("empty.admin_tickets_text")});
 }
 async function openTicket(ticketId) {
   openTicketId = ticketId;

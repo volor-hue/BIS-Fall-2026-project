@@ -123,7 +123,8 @@ function itemOf(tk) {
 function draw() {
   const list = tickets.filter(tk => !filter || tk.status === filter);
   document.getElementById("tickets").innerHTML = list.map(itemOf).join("")
-    || `<p class="card text-center text-sm text-muted">${esc(t("support.no_tickets"))}</p>`;
+    || emptyState({art: "inbox", title: t("empty.tickets_title"), text: t("empty.tickets_text"), extra: "empty-card",
+                   action: `<a class="btn btn-secondary btn-sm" href="#new-ticket">${esc(t("empty.tickets_cta"))}</a>`});
 }
 async function loadTickets() {
   tickets = await api("/api/support/tickets").catch(() => tickets);

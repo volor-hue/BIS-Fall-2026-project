@@ -2,7 +2,6 @@
 {# /admin - statistics: portfolio analytics cards (GET /api/analytics/portfolio, app/services/analytics.py)
    + simple counts (applications, payments, support). Employees only. #}
 {% block admin_title %}{{ t("admin.nav_stats") }}{% endblock %}
-{#- colours used by the bars in JS (Tailwind must see them): bg-ok bg-bad bg-warn bg-info -#}
 {% block admin_content %}
 {% call ui.page_header(t("admin.stats_title"), t("admin.subtitle", id=employee.employee_id)) %}
   <span id="report-as-of" class="text-xs text-muted"></span>
@@ -14,10 +13,28 @@
   <div id="report-cards" class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4"></div>
 </section>
 
-<section class="grid gap-6 md:grid-cols-3" id="report-counts">
-  {% call ui.card(t("report.applications")) %}<div id="count-apps" class="space-y-3"></div>{% endcall %}
-  {% call ui.card(t("report.payments")) %}<div id="count-pay" class="space-y-3"></div>{% endcall %}
-  {% call ui.card(t("admin.nav_support")) %}<div id="count-support" class="space-y-3"></div>{% endcall %}
+<section id="analytics-charts" class="grid gap-4 lg:grid-cols-2">
+  <div class="card">
+    <h2 class="card-title">{{ t("chart.apps_title") }}</h2>
+    <div id="chart-apps"></div>
+  </div>
+  <div class="card">
+    <h2 class="card-title">{{ t("chart.debt_title") }}</h2>
+    <div id="chart-debt"></div>
+  </div>
+  <div class="card">
+    <h2 class="card-title">{{ t("chart.overdue_title") }}</h2>
+    <div id="chart-overdue"></div>
+  </div>
+  <div class="card">
+    <h2 class="card-title">{{ t("chart.support_title") }}</h2>
+    <div id="chart-support"></div>
+  </div>
+  <div class="card lg:col-span-2">
+    <h2 class="card-title">{{ t("chart.disbursed_title") }}</h2>
+    <p class="hint mb-3">{{ t("chart.disbursed_hint") }}</p>
+    <div id="chart-disbursed"></div>
+  </div>
 </section>
 
 <section class="mt-8 grid gap-3 sm:grid-cols-3">
@@ -33,14 +50,64 @@
 {% block admin_scripts %}
 <script>
 const pct = (x) => (Number(x) * 100).toFixed(1) + "%";
-// One bar: label, number, part of the whole. kind = a status colour of the theme (ok | warn | bad | info).
-function bar(label, value, part, kind, text) {
-  const width = Math.max(0, Math.min(100, Math.round(part * 100)));
-  return `<div><div class="mb-1 flex justify-between gap-2 text-sm"><span>${esc(label)}</span><b class="tabular-nums">${esc(text ?? value)}</b></div>
-    <div class="progress"><div class="h-full rounded-full bg-${kind}" style="width: ${width}%"></div></div></div>`;
+let analyticsSig = "";
+function portfolioEmpty() {
+  return emptyState({art: "horse", title: t("chart.empty_title"), text: t("chart.empty_text"), extra: "compact"});
+}
+function paintCharts(r, loans) {
+  const sig = JSON.stringify([r.applications, r.repayments, r.support,
+    loans.map(loan => [loan.loan_id, loan.issue_date, loan.approved_amount])]);
+  if (sig === analyticsSig) return;
+  analyticsSig = sig;
+  const a = r.applications;
+  document.getElementById("chart-apps").innerHTML = a.total
+    ? donutChart([
+        {value: a.approved, tone: "ok", label: t("status.Approved"), text: String(a.approved)},
+        {value: a.rejected, tone: "bad", label: t("status.Rejected"), text: String(a.rejected)},
+        {value: a.pending_review, tone: "warn", label: t("status.Pending Admin Review"), text: String(a.pending_review)},
+      ], {center: String(a.total), aria: t("chart.apps_title")})
+      + `<p class="hint mt-3">${esc(t("report.auto_manual", {auto: a.auto, manual: a.manual}))}</p>`
+    : portfolioEmpty();
+  const p = r.repayments;
+  const debt = p.collected_amount + p.outstanding_amount;
+  document.getElementById("chart-debt").innerHTML = debt
+    ? donutChart([
+        {value: p.collected_amount, tone: "ok", label: t("report.collected"), text: money(p.collected_amount)},
+        {value: p.outstanding_amount, tone: "info", label: t("report.outstanding"), text: money(p.outstanding_amount)},
+      ], {center: pct(p.collected_amount / debt), aria: t("chart.debt_title")})
+    : portfolioEmpty();
+  const rest = Math.max(p.outstanding_amount - p.overdue_amount, 0);
+  document.getElementById("chart-overdue").innerHTML = p.outstanding_amount
+    ? donutChart([
+        {value: p.overdue_amount, tone: "bad", label: t("report.overdue"), text: money(p.overdue_amount)},
+        {value: rest, tone: "line", label: t("chart.on_time"), text: money(rest)},
+      ], {center: pct(p.overdue_rate), aria: t("chart.overdue_title")})
+      + `<p class="hint mt-3">${esc(t("report.overdue_loans", {n: p.overdue_count, loans: p.overdue_loans}))}</p>`
+    : portfolioEmpty();
+  const s = r.support;
+  const tickets = s.new + s.in_progress + s.closed;
+  document.getElementById("chart-support").innerHTML = tickets
+    ? donutChart([
+        {value: s.new, tone: "info", label: t("status.new"), text: String(s.new)},
+        {value: s.in_progress, tone: "warn", label: t("status.in_progress"), text: String(s.in_progress)},
+        {value: s.closed, tone: "ok", label: t("status.closed"), text: String(s.closed)},
+      ], {center: String(tickets), aria: t("chart.support_title")})
+    : emptyState({art: "inbox", title: t("empty.admin_tickets_title"), text: t("empty.admin_tickets_text"), extra: "compact"});
+  const byMonth = new Map();
+  loans.forEach(loan => {
+    const key = String(loan.issue_date || "").slice(0, 7) || "—";
+    byMonth.set(key, (byMonth.get(key) || 0) + Number(loan.approved_amount || 0));
+  });
+  const months = [...byMonth.entries()].sort((left, right) => left[0] < right[0] ? -1 : 1);
+  document.getElementById("chart-disbursed").innerHTML = months.length
+    ? columnsChart(months.map(([label, value]) => ({
+        label, value, tone: "gold", top: months.length <= 8 ? compactMoney(value) : "",
+        title: label + " " + money(value),
+      })), t("chart.disbursed_title"))
+    : emptyState({art: "coins", title: t("empty.admin_loans_title"), text: t("empty.admin_loans_text"), extra: "compact"});
 }
 async function loadReport() {
-  const r = await loadBadges();
+  const [r, loans] = await Promise.all([loadBadges(), getJson("/api/loans").catch(() => [])]);
   if (!r) return;
   const cards = [
     ["report.clients", r.clients.count], ["report.applications", r.applications.total],
@@ -54,24 +121,7 @@ async function loadReport() {
     <div class="card p-3" data-metric="${key}"><p class="text-xs text-muted">${esc(t(key))}</p>
       <p class="mt-1 font-display text-lg font-bold">${esc(value)}</p></div>`).join("");
   document.getElementById("report-as-of").textContent = t("report.as_of", {date: r.as_of});
-
-  const a = r.applications, total = Math.max(a.total, 1);
-  document.getElementById("count-apps").innerHTML =
-    bar(t("status.Approved"), a.approved, a.approved / total, "ok") +
-    bar(t("status.Rejected"), a.rejected, a.rejected / total, "bad") +
-    bar(t("status.Pending Admin Review"), a.pending_review, a.pending_review / total, "warn") +
-    `<p class="hint">${esc(t("report.auto_manual", {auto: a.auto, manual: a.manual}))}</p>`;
-  const p = r.repayments, scheduled = Math.max(p.scheduled_amount, 1);
-  document.getElementById("count-pay").innerHTML =
-    bar(t("report.collected"), p.collected_amount, p.collected_amount / scheduled, "ok", money(p.collected_amount)) +
-    bar(t("report.outstanding"), p.outstanding_amount, p.outstanding_amount / scheduled, "info", money(p.outstanding_amount)) +
-    bar(t("report.overdue"), p.overdue_amount, p.overdue_amount / scheduled, "bad", money(p.overdue_amount)) +
-    `<p class="hint">${esc(t("report.overdue_loans", {n: p.overdue_count, loans: p.overdue_loans}))}</p>`;
-  const s = r.support, tickets = Math.max(s.new + s.in_progress + s.closed, 1);
-  document.getElementById("count-support").innerHTML =
-    bar(t("status.new"), s.new, s.new / tickets, "info") +
-    bar(t("status.in_progress"), s.in_progress, s.in_progress / tickets, "warn") +
-    bar(t("status.closed"), s.closed, s.closed / tickets, "ok");
+  paintCharts(r, Array.isArray(loans) ? loans : []);
 }
 loadReport();
 setInterval(loadReport, 5000);
