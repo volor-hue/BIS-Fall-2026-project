@@ -101,5 +101,12 @@ def print_report(report):
           f"{r['overdue_amount']:,.2f} KZT ({r['overdue_rate'] * 100:.1f}% of outstanding)")
 
 
-if __name__ == "__main__":
+def main():
+    # init_db() only creates missing tables: safe on an existing database,
+    # and it fixes "no such table" when this report is run on a fresh database.
+    database.init_db()
     print_report(portfolio_report())
+
+
+if __name__ == "__main__":
+    main()
