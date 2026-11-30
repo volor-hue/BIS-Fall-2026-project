@@ -45,6 +45,8 @@ Contacts (demo): tulparcredit@gmail.com, +7 (700) 000-00-00 (demo number).
 
 ## How to run
 
+**Live demo:** [https://162-35-43-103.sslip.io](https://162-35-43-103.sslip.io) (opens the login page). The web app and the Telegram bot are deployed on the team's Ubuntu VPS behind nginx with HTTPS.
+
 Source root: **`mfo-prototype/`** (this is our `src/` folder, see note below).
 Requirements: Python 3.12, pip, a webcam for the face check (optional for browsing). No Docker.
 
