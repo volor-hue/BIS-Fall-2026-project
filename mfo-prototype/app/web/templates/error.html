@@ -1,0 +1,29 @@
+{#- app/web/templates/error.html - the error page for people in a browser: 404 / 403 / 500 (and other codes).
+    Rendered by app/main.py (http_error, server_error) only for pages; /api/* keeps answering JSON.
+    kind = "404" | "403" | "500" | "other" (texts errors.page.<kind>_title / _text), code = the HTTP status. -#}
+{% extends "base.html" %}
+{% import "components/ui.html" as ui with context %}
+{#- the keys are written out in full, so tests/test_frontend.py can check that every one exists -#}
+{%- set titles = {"404": t("errors.page.404_title"), "403": t("errors.page.403_title"),
+                  "500": t("errors.page.500_title"), "other": t("errors.page.other_title")} %}
+{%- set texts = {"404": t("errors.page.404_text"), "403": t("errors.page.403_text"),
+                 "500": t("errors.page.500_text"), "other": t("errors.page.other_text")} %}
+{% block title %}{{ titles[kind] }}{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-md text-center" id="error-page" data-code="{{ code }}">
+  <img src="/static/brand/tulpar-mark-160.png" alt="" width="116" height="96" class="mx-auto mb-4 h-24 w-auto">
+  <p class="money-lg text-accent" id="error-code">{{ code }}</p>
+  <h1 class="mb-2 mt-1 text-2xl font-bold sm:text-3xl">{{ titles[kind] }}</h1>
+  <p class="mb-6 text-sm text-muted">{{ texts[kind] }}</p>
+
+  {#- only classes that are already in static/app.css: no CSS rebuild needed -#}
+  <div class="flex flex-wrap justify-center gap-3">
+    {{ ui.button(t("errors.page.home"), href="/", id="error-home") }}
+    {% if kind == "403" %}
+    {{ ui.button(t("errors.page.login"), kind="secondary", href="/logout", id="error-login") }}
+    {% else %}
+    {{ ui.button(t("errors.page.support"), kind="secondary", href="/support", id="error-support") }}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -15,7 +15,7 @@ WEB = os.path.join(ROOT, "app", "web")
 TEMPLATES = os.path.join(WEB, "templates")
 MIGRATED = ["base.html", "login.html", "dashboard.html", "styleguide.html", "forgot_password.html", "support.html",
             "register.html", "face.html", "profile.html", "support_my.html", "admin_base.html", "admin.html",
-            "admin_search.html", "admin_applications.html", "admin_support.html"]
+            "admin_search.html", "admin_applications.html", "admin_support.html", "error.html"]
 # Employee pages extend admin_base.html (side menu), which extends base.html.
 ADMIN_PAGES = {"admin.html", "admin_search.html", "admin_applications.html", "admin_support.html"}
 

@@ -28,6 +28,17 @@
   "common.table": "数据表",
 
   "errors.too_many_requests": "尝试次数过多，请稍等一分钟后重试。",
+  "errors.page.404_title": "页面不存在",
+  "errors.page.404_text": "没有这个页面。请检查地址或返回首页。",
+  "errors.page.403_title": "无访问权限",
+  "errors.page.403_text": "此账户无权打开该页面。请使用其他账户登录或返回首页。",
+  "errors.page.500_title": "出了点问题",
+  "errors.page.500_text": "服务器发生错误，我们已记录。请一分钟后再试。",
+  "errors.page.other_title": "无法打开页面",
+  "errors.page.other_text": "请求未能完成。请返回首页后重试。",
+  "errors.page.home": "返回首页",
+  "errors.page.support": "联系客服",
+  "errors.page.login": "使用其他账户登录",
 
   "status.Pending": "待付款",
   "status.Overdue": "已逾期",
