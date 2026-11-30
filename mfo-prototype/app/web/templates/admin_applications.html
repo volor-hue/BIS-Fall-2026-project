@@ -32,7 +32,7 @@
     <table class="table">
       <thead><tr><th>#</th><th>{{ t("col.client") }}</th><th>{{ t("col.iin") }}</th><th>{{ t("col.income") }}</th>
         <th>{{ t("col.amount") }}</th><th>{{ t("col.term") }}</th><th>{{ t("col.purpose") }}</th><th>{{ t("col.status") }}</th>
-        <th>{{ t("col.type") }}</th><th>{{ t("col.reviewed_by") }}</th><th></th></tr></thead>
+        <th>{{ t("col.type") }}</th><th>{{ t("col.reviewed_by") }}</th></tr></thead>
       <tbody id="apps"></tbody>
     </table>
   </div>
@@ -78,25 +78,29 @@ async function loadApplications() {
       </dl>
       <div class="flex flex-wrap gap-2">${decisionButtons(a)}
         <button class="btn btn-ghost btn-sm" onclick="showChecks(${a.application_id})">${esc(t("admin.checks"))}</button></div>
-    </article>`).join("") || `<p class="card text-sm text-muted">${esc(t("admin.nothing_waiting"))}</p>`;
+    </article>`).join("") || emptyState({art: "horse", title: t("empty.waiting_title"), text: t("empty.waiting_text"), extra: "empty-card"});
 
-  document.getElementById("apps").innerHTML = apps.map(a => `<tr>
-      <td class="mono">${a.application_id}</td><td>${esc(a.full_name)}</td><td class="mono">${esc(a.iin)}</td>
+  const rows = apps.map(a => `<tr>
+      <td class="mono">${a.application_id}</td>
+      <td><div>${esc(a.full_name)}</div>
+        <div class="action-stack mt-2"><button class="btn btn-ghost btn-sm" onclick="showChecks(${a.application_id})">${esc(t("admin.checks"))}</button>
+        ${isWaiting(a) ? decisionButtons(a) : ""}</div></td>
+      <td class="mono">${esc(a.iin)}</td>
       <td class="money">${money(a.monthly_income)}</td><td class="money">${money(a.requested_amount)}</td>
       <td>${esc(t("dash.months", {n: a.term_months}))}</td><td>${esc(a.purpose) || "—"}</td><td>${statusChip(a.status)}</td>
-      <td>${esc(t("type." + a.approval_type))}</td><td>${esc(a.reviewed_by || "—")}</td>
-      <td class="whitespace-nowrap text-right"><button class="btn btn-ghost btn-sm" onclick="showChecks(${a.application_id})">${esc(t("admin.checks"))}</button>
-        ${isWaiting(a) ? decisionButtons(a) : ""}</td></tr>`
-    ).join("") || emptyRow(11, "dash.no_applications");
+      <td>${esc(t("type." + a.approval_type))}</td><td>${esc(a.reviewed_by || "—")}</td></tr>`
+    ).join("");
+  setRows("apps", rows, {art: "horse", title: t("empty.admin_apps_title"), text: t("empty.admin_apps_text")});
 }
 
 async function loadLoans() {
   const loans = await (await fetch("/api/loans")).json();
-  document.getElementById("loans").innerHTML = loans.map(l => `<tr>
+  const rows = (Array.isArray(loans) ? loans : []).map(l => `<tr>
       <td class="mono">${l.loan_id}</td><td class="mono">${l.application_id}</td><td>${esc(l.full_name)}</td>
       <td class="money">${money(l.approved_amount)}</td><td>${l.interest_rate}%</td><td>${esc(l.issue_date)}</td>
-      <td>${l.paid_count} / ${l.payments_count}</td></tr>`
-    ).join("") || emptyRow(7, "dash.no_loans");
+      <td>${repayProgress(l.paid_count, l.payments_count)}</td></tr>`
+    ).join("");
+  setRows("loans", rows, {art: "coins", title: t("empty.admin_loans_title"), text: t("empty.admin_loans_text")});
 }
 
 async function showChecks(appId) {

@@ -112,6 +112,44 @@ def test_styleguide_shows_every_component(client):
         assert cls in page.text
 
 
+def test_theme_is_chosen_before_css_and_the_toggle_is_everywhere(client):
+    # Public pages share base.html, so the sun/moon control and the anti-flash script are on all of them.
+    browser = {"accept": "text/html"}
+    for path in ("/login", "/register", "/forgot-password", "/support", "/styleguide", "/no-such-page"):
+        page = client.get(path, headers=browser).text
+        assert 'id="theme-toggle"' in page, path
+        assert "tulpar-theme" in page and "prefers-color-scheme" in page, path
+        assert page.find("tulpar-theme") < page.find('href="/static/app.css"'), path
+    css = read(WEB, "static", "app.css")
+    # Tailwind drops the quotes: html[data-theme=dark]
+    assert "html[data-theme=dark]" in css
+    assert "qr-tile" in css and "repay-fill" in css and "empty-state" in css
+    script = read(WEB, "static", "app.js")
+    assert "function repayProgress" in script and 'role="progressbar"' in script
+    assert "function donutChart" in script and "var(--color-" in script
+    assert "function emptyState" in script
+
+
+def test_dashboards_have_charts_progress_and_empty_states(client, as_user, staff):
+    body = {"iin": "050101500999", "full_name": "Theme Client", "birth_date": "2005-01-01",
+            "phone": "+77010000999", "email": "theme@test.kz", "password": "pass12345",
+            "address": "Almaty", "employer_name": "Kaspi", "position": "Dev", "monthly_income": 300000}
+    assert client.post("/api/auth/register", json=body).status_code == 201
+    user = as_user(body["email"], body["password"])
+    page = user.get("/dashboard").text
+    assert 'id="chart-progress"' in page and 'id="chart-schedule"' in page
+    assert "repayProgress(" in page and "focusApply" in page and "empty.apps_cta" in page
+    assert 'class="qr-tile' in page
+    admin = staff.get("/admin").text
+    for element in ("chart-apps", "chart-debt", "chart-overdue", "chart-disbursed", "chart-support"):
+        assert f'id="{element}"' in admin
+    apps = staff.get("/admin/applications").text
+    assert "repayProgress(" in apps and "empty.waiting_title" in apps and "action-stack" in apps
+    assert "empty.admin_tickets_title" in staff.get("/admin/support").text
+    mine = user.get("/support/my").text
+    assert "empty.tickets_cta" in mine
+
+
 def test_money_format_matches_the_js_helper():
     assert money(312450.5) == "312 450,5 ₸"
     assert money(37823.84) == "37 823,84 ₸"

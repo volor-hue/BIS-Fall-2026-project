@@ -43,8 +43,20 @@
     {% endcall %}
   </div>
 
-  <!-- Right: applications, loans, schedule -->
+  <!-- Right: charts, applications, loans, schedule -->
   <div class="min-w-0 space-y-6 lg:col-span-2">
+    <section class="grid gap-4 md:grid-cols-2" id="loan-charts">
+      <div class="card">
+        <h2 class="card-title">{{ t("chart.progress_title") }}</h2>
+        <p class="hint mb-3">{{ t("chart.progress_hint") }}</p>
+        <div id="chart-progress"></div>
+      </div>
+      <div class="card">
+        <h2 class="card-title">{{ t("chart.schedule_title") }}</h2>
+        <p class="hint mb-3">{{ t("chart.schedule_hint") }}</p>
+        <div id="chart-schedule"></div>
+      </div>
+    </section>
     <section>
       <div class="mb-2 flex items-baseline justify-between gap-2">
         <h2 class="text-lg font-bold">{{ t("dash.my_applications") }}</h2>
@@ -168,7 +180,7 @@
       <!-- KASPI QR (demo) -->
       <div data-panel="kaspi_qr" class="hidden text-center">
         <div class="mb-2" data-logo="KaspiFull" data-h="36"></div>
-        <div id="kaspi-qr" class="mx-auto flex size-56 items-center justify-center rounded-control border border-line bg-surface p-2"></div>
+        <div id="kaspi-qr" class="qr-tile mx-auto flex size-56 items-center justify-center rounded-control border border-line p-2"></div>
         <p class="mt-2 text-sm">{{ t("pay.kaspi_scan") }}</p>
         <p class="hint">{{ t("pay.kaspi_demo") }}</p>
       </div>
@@ -176,7 +188,7 @@
       <!-- WECHAT PAY (demo): same one-time QR rules as Kaspi, POST /api/repayments/{id}/wechat-qr -->
       <div data-panel="wechat_pay" class="hidden text-center">
         <div class="mb-2" data-logo="WeChatFull" data-h="36"></div>
-        <div id="wechat-qr" class="mx-auto flex size-56 items-center justify-center rounded-control border border-line bg-surface p-2"></div>
+        <div id="wechat-qr" class="qr-tile mx-auto flex size-56 items-center justify-center rounded-control border border-line p-2"></div>
         <p class="mt-2 text-sm">{{ t("pay.wechat_scan") }}</p>
         <p class="hint">{{ t("pay.kaspi_demo") }}</p>
       </div>
@@ -195,33 +207,125 @@
 <script>
 const CLIENT_ID = {{ client.client_id }};  // put into the page by the server
 let openLoanId = null;                       // which schedule is open now
-const emptyRow = (cols, key) => `<tr><td colspan="${cols}" class="empty">${esc(t(key))}</td></tr>`;
+let chartLoanId = null;                      // which loan the schedule chart shows
+let scheduleSig = "";
+const applyCta = () => `<button type="button" class="btn btn-secondary btn-sm" onclick="focusApply()">${esc(t("empty.apps_cta"))}</button>`;
+
+function focusApply() {
+  const form = document.getElementById("loan-form");
+  if (form) form.scrollIntoView({behavior: "smooth", block: "center"});
+  const field = document.getElementById("amount");
+  if (field) field.focus({preventScroll: true});
+}
 
 // 1) Load my applications and draw the table.
 async function loadApplications() {
   const apps = await (await fetch(`/api/applications?client_id=${CLIENT_ID}`)).json();
-  document.getElementById("apps").innerHTML = apps.map(a => `<tr>
+  const rows = (Array.isArray(apps) ? apps : []).map(a => `<tr>
       <td class="mono">${a.application_id}</td><td class="money">${money(a.requested_amount)}</td>
       <td>${t("dash.months", {n: a.term_months})}</td><td>${esc(a.purpose) || "—"}</td>
       <td>${statusChip(a.status)}</td><td>${esc(t("type." + a.approval_type))}</td><td>${esc(a.reviewed_by || "—")}</td></tr>`
-    ).join("") || emptyRow(7, "dash.no_applications");
+    ).join("");
+  setRows("apps", rows, {art: "horse", title: t("empty.apps_title"), text: t("empty.apps_text"), action: applyCta()});
+}
+
+let progressSig = "";
+function paintProgress(loans) {
+  const box = document.getElementById("chart-progress");
+  const sig = loans.map(loan => loan.loan_id + ":" + loan.paid_count + "/" + loan.payments_count).join(",");
+  if (sig === progressSig && box.childElementCount) return;
+  progressSig = sig;
+  if (!loans.length) {
+    box.innerHTML = emptyState({art: "coins", title: t("empty.loans_title"), text: t("empty.loans_text"), action: applyCta()});
+    return;
+  }
+  const paid = loans.reduce((sum, loan) => sum + (Number(loan.paid_count) || 0), 0);
+  const total = loans.reduce((sum, loan) => sum + (Number(loan.payments_count) || 0), 0);
+  const pct = total ? Math.round(paid / total * 100) : 0;
+  box.innerHTML = donutChart([
+    {value: paid, tone: "ok", label: t("chart.paid"), text: String(paid)},
+    {value: Math.max(total - paid, 0), tone: "line", label: t("chart.remaining"), text: String(Math.max(total - paid, 0))},
+  ], {center: pct + "%", aria: t("chart.progress_title")}) + loanBars(loans);
+}
+
+function renderScheduleChart(loanId, rows) {
+  const box = document.getElementById("chart-schedule");
+  const sig = loanId + "|" + rows.map(p => (p.display_status || p.status) + ":" + p.amount_due).join(",");
+  if (sig === scheduleSig && box.childElementCount) return;
+  scheduleSig = sig;
+  if (!rows.length) {
+    box.innerHTML = emptyState({art: "coins", title: t("empty.payments_title"), text: t("empty.payments_text")});
+    return;
+  }
+  const step = rows.length > 16 ? 4 : rows.length > 8 ? 2 : 1;
+  const counts = {Paid: 0, Overdue: 0, upcoming: 0};
+  const items = rows.map((p, index) => {
+    const status = p.display_status || p.status;
+    const tone = status === "Paid" ? "ok" : status === "Overdue" ? "bad" : "gold";
+    if (status === "Paid") counts.Paid += 1;
+    else if (status === "Overdue") counts.Overdue += 1;
+    else counts.upcoming += 1;
+    return {label: String(p.due_date || "").slice(5, 7), value: Number(p.amount_due) || 0, tone,
+            title: (p.due_date || "") + " " + (t("status." + status) || status), showLabel: index % step === 0};
+  });
+  const legend = chartLegend([
+    {tone: "ok", label: t("chart.paid"), text: String(counts.Paid)},
+    {tone: "gold", label: t("chart.upcoming"), text: String(counts.upcoming)},
+    {tone: "bad", label: t("chart.overdue"), text: String(counts.Overdue)},
+  ]);
+  box.innerHTML = `<p class="chart-caption">${esc(t("chart.loan", {id: loanId}))}</p>`
+    + columnsChart(items, t("chart.schedule_title")) + legend;
+}
+
+function chartLegend(items) {
+  return `<ul class="chart-legend">${items.map(item =>
+    `<li><span class="chart-dot" style="--tone:var(--color-${chartTone(item.tone)})"></span><span>${esc(item.label)}</span><b class="tabular-nums">${esc(item.text)}</b></li>`
+  ).join("")}</ul>`;
+}
+
+async function paintScheduleChart(loanId) {
+  const box = document.getElementById("chart-schedule");
+  if (!loanId) {
+    scheduleSig = "";
+    box.innerHTML = emptyState({art: "coins", title: t("empty.payments_title"), text: t("empty.payments_text")});
+    return;
+  }
+  const rows = await (await fetch(`/api/loans/${loanId}/repayments`)).json();
+  renderScheduleChart(loanId, Array.isArray(rows) ? rows : []);
 }
 
 // 2) Load my loans.
 async function loadLoans() {
   const loans = await (await fetch(`/api/loans?client_id=${CLIENT_ID}`)).json();
-  document.getElementById("loans").innerHTML = loans.map(l => `<tr>
+  const list = Array.isArray(loans) ? loans : [];
+  const rows = list.map(l => `<tr>
       <td class="mono">${l.loan_id}</td><td class="mono">${l.application_id}</td><td class="money">${money(l.approved_amount)}</td>
-      <td>${l.interest_rate}%</td><td>${esc(l.issue_date)}</td><td>${l.paid_count} / ${l.payments_count}</td>
+      <td>${l.interest_rate}%</td><td>${esc(l.issue_date)}</td><td>${repayProgress(l.paid_count, l.payments_count)}</td>
       <td class="text-right"><button class="btn btn-secondary btn-sm" onclick="showSchedule(${l.loan_id})">${esc(t("dash.schedule"))}</button></td></tr>`
-    ).join("") || emptyRow(7, "dash.no_loans");
+    ).join("");
+  setRows("loans", rows, {art: "coins", title: t("empty.loans_title"), text: t("empty.loans_text"), action: applyCta()});
+  paintProgress(list);
+  if (!list.length) {
+    chartLoanId = null;
+    if (scheduleSig !== "empty") {
+      scheduleSig = "empty";
+      document.getElementById("chart-schedule").innerHTML = emptyState({art: "coins", title: t("empty.payments_title"), text: t("empty.payments_text")});
+    }
+    return;
+  }
+  if (!chartLoanId || !list.some(loan => loan.loan_id === chartLoanId)) chartLoanId = list[0].loan_id;
+  if (openLoanId) return;   // showSchedule already drew this chart from the open schedule
+  paintScheduleChart(chartLoanId);
 }
 
 // 3) Show the repayment schedule of one loan.
 async function showSchedule(loanId) {
   openLoanId = loanId;
+  chartLoanId = loanId;
   const rows = await (await fetch(`/api/loans/${loanId}/repayments`)).json();
-  document.getElementById("schedule").innerHTML = rows.map((p, i) => {
+  const list = Array.isArray(rows) ? rows : [];
+  renderScheduleChart(loanId, list);
+  const html = list.map((p, i) => {
     // Repayment rules: Overdue = not paid after the due date; it is paid together with the penalty.
     const status = p.display_status || p.status;
     const overdue = status === "Overdue";
@@ -233,6 +337,7 @@ async function showSchedule(loanId) {
     return `<tr class="${overdue ? "row-bad" : ""}"><td>${i + 1}</td><td>${esc(p.due_date)}</td>
       <td class="money">${money(p.amount_due)}${fine}</td><td>${statusChip(status)}${late}${how}</td><td class="text-right">${button}</td></tr>`;
   }).join("");
+  setRows("schedule", html, {art: "coins", title: t("empty.payments_title"), text: t("empty.payments_text")});
   document.getElementById("schedule-loan").textContent = loanId;
   show(document.getElementById("schedule-box"));
   loadPayoff(loanId);

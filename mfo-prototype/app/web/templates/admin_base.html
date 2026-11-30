@@ -4,7 +4,8 @@
     A page:  {% extends "admin_base.html" %}  {% block admin_title %}...{% endblock %}
              {% block admin_content %}...{% endblock %}  {% block admin_scripts %}<script>...</script>{% endblock %}
     Pages (app/web/pages.py, ADMIN_PAGES): /admin (stats), /admin/search, /admin/applications, /admin/support.
-    Shared JS here: getJson, postJson, when, emptyRow, EMPLOYEE_ID, IS_ADMIN, loadBadges(). -#}
+    Shared JS here: getJson, postJson, when, EMPLOYEE_ID, IS_ADMIN, loadBadges().
+    emptyRow / emptyState / setRows / repayProgress live in static/app.js. -#}
 {% block title %}{% block admin_title %}{{ t("admin.title") }}{% endblock %} · {{ t("admin.title") }}{% endblock %}
 {% block content %}
 {% set ADMIN_MENU = [
@@ -62,7 +63,6 @@ function toast(message) {
   toastTimer = setTimeout(() => show(box, false), 4000);
 }
 const when = (ts) => String(ts || "").replace("T", " ").slice(0, 16);
-const emptyRow = (cols, key) => `<tr><td colspan="${cols}" class="empty">${esc(t(key))}</td></tr>`;
 
 // Numbers in the side menu: applications that wait for a decision, new support tickets.
 async function loadBadges() {

@@ -45,17 +45,17 @@ async function runSearch(event) {
   if (event) event.preventDefault();
   const q = document.getElementById("search-q").value.trim();
   const box = document.getElementById("search-results");
-  if (!q) { box.innerHTML = `<p class="py-6 text-center text-sm text-muted">${esc(t("admin.type_to_search"))}</p>`; return; }
+  if (!q) { box.innerHTML = emptyState({title: t("admin.type_to_search"), art: "horse", extra: "compact"}); return; }
   history.replaceState(null, "", "?q=" + encodeURIComponent(q));
   try {
     const r = lastResult = await getJson(`/api/search?q=${encodeURIComponent(q)}`);
-    const none = `<p class="mb-6 text-sm text-muted">${esc(t("admin.nothing_found"))}</p>`;
+    const none = emptyState({art: "horse", title: t("admin.nothing_found"), extra: "compact"});
     const clients = r.clients.map(c => `<tr data-client="${c.client_id}" class="cursor-pointer hover:bg-accent-soft" onclick="openClient(${c.client_id})">
         <td class="mono">${c.client_id}</td><td class="font-medium text-accent">${esc(c.full_name)}</td>
         <td class="mono">${esc(c.iin_masked)}</td><td>${esc(c.phone)}</td><td>${esc(c.email)}</td>
         <td>${c.has_biometrics ? "✔" : "—"}</td><td>${c.applications} / ${c.loans}</td>
         <td class="text-xs text-muted">${esc(c.matched_by)}</td>
-        <td class="whitespace-nowrap text-right"><button class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); openClient(${c.client_id})">${esc(t("admin.open_card"))}</button></td></tr>`).join("");
+        <td class="actions"><div class="flex justify-end"><button class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); openClient(${c.client_id})">${esc(t("admin.open_card"))}</button></div></td></tr>`).join("");
     const apps = r.applications.map(a => `<tr><td class="mono">${a.application_id}</td><td>${esc(a.full_name)} (#${a.client_id})</td>
         <td class="mono">${esc(a.iin_masked)}</td><td class="money">${money(a.requested_amount)}</td><td>${esc(a.purpose) || "—"}</td>
         <td>${statusChip(a.status)}</td><td>${a.loan_id ? "#" + a.loan_id : "—"}</td></tr>`).join("");
@@ -183,7 +183,7 @@ async function openClient(clientId, ticketId = null, editMode = false) {
       <div><h3 class="mb-2 text-sm font-bold">${esc(t("report.applications"))} (${apps.length})</h3>
         ${apps.map(a => `<div class="mb-1 flex items-center justify-between gap-2 text-sm"><span>#${a.application_id} · <span class="money">${money(a.requested_amount)}</span> · ${esc(t("dash.months", {n: a.term_months}))}</span>${statusChip(a.status)}</div>`).join("") || `<p class="text-sm text-muted">—</p>`}</div>
       <div><h3 class="mb-2 text-sm font-bold">${esc(t("report.loans"))} (${loans.length})</h3>
-        ${loans.map(l => `<p class="text-sm">#${l.loan_id} · <span class="money">${money(l.approved_amount)}</span> · ${l.paid_count} / ${l.payments_count}</p>`).join("") || `<p class="text-sm text-muted">—</p>`}</div>
+        ${loans.map(l => `<div class="mb-2"><p class="text-sm">#${l.loan_id} · <span class="money">${money(l.approved_amount)}</span></p>${repayProgress(l.paid_count, l.payments_count)}</div>`).join("") || `<p class="text-sm text-muted">—</p>`}</div>
       <div id="client-history"><h3 class="mb-2 text-sm font-bold">${esc(t("clientedit.history"))} (${changes.length})</h3>${historyList(changes)}</div>
       <div class="border-t border-line pt-4">
         <h3 class="mb-2 text-sm font-bold">${esc(t("admin.actions"))}</h3>
