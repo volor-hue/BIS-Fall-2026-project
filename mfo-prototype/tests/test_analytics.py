@@ -152,3 +152,11 @@ def test_print_report_output(db, capsys):
     assert "as of 2026-11-09" in out
     assert "Approval rate: 66.7%" in out
     assert "Overdue: 2 payments on 2 loans" in out
+
+
+# AN-11: `python -m app.services.analytics` works on a database that was never started (D-06)
+def test_console_report_works_on_fresh_database(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "never_started.db"))
+    analytics.main()   # must create the tables itself and not fail with "no such table"
+    out = capsys.readouterr().out
+    assert "Applications: 0" in out and "Approval rate: 0.0%" in out

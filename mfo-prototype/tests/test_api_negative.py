@@ -299,7 +299,7 @@ def test_ki03_fixed_api_needs_login(client, staff):
 
 
 # ====================================================================
-# KNOWN ISSUES (xfail): still open. Report them to the team.
+# KNOWN ISSUES (xfail): still open (KI-01, KI-04). Report them to the team.
 # ====================================================================
 
 @pytest.mark.xfail(reason="KI-01: AGE_18 is only an informational check; a minor can get an "
@@ -317,9 +317,9 @@ def test_ki04_invalid_birth_date_is_rejected_on_registration(client):
     assert r.status_code == 422
 
 
-@pytest.mark.xfail(reason="KI-05: nothing marks a payment as overdue; 'Pending' stays 'Pending' "
-                          "after due_date. Fix: derive 'Overdue' in the API (see analytics.py).")
-def test_ki05_past_due_payment_is_reported_as_overdue(staff):
+# KI-05 is FIXED by the team (docs/REPAYMENT_RULES.md, BR-1): the database keeps 'Pending',
+# the API adds the computed field display_status = 'Overdue'. This test guards that.
+def test_ki05_fixed_past_due_payment_is_reported_as_overdue(staff):
     from app.db import database
     client_id = make_client(staff, income=300000)
     loan_id = apply(staff, client_id, 300000, term=3).json()["loan_id"]
@@ -327,5 +327,6 @@ def test_ki05_past_due_payment_is_reported_as_overdue(staff):
     conn.execute("UPDATE repayments SET due_date = '2020-01-01' WHERE loan_id = ?", (loan_id,))
     conn.commit()
     conn.close()
-    statuses = {p["status"] for p in staff.get(f"/api/loans/{loan_id}/repayments").json()}
-    assert "Overdue" in statuses
+    rows = staff.get(f"/api/loans/{loan_id}/repayments").json()
+    assert {p["display_status"] for p in rows} == {"Overdue"}
+    assert all(p["status"] == "Pending" for p in rows)   # the stored value is unchanged
